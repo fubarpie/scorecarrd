@@ -66,11 +66,39 @@ export default function App() {
 
   const isActiveScan = scanning || Boolean(dashboard?.runtime.isScanning);
 
-  // Live poll every 750ms while a scan is active so item-by-item progress streams in real time
+  // Live poll lightweight /api/daemon/status every 750ms while scanning; only reload full dashboard when items finish
   useEffect(() => {
     if (!isActiveScan) return;
-    const id = setInterval(() => {
-      void fetchAllState();
+    let lastProcessed = -1;
+    const id = setInterval(async () => {
+      try {
+        const res = await fetch('/api/daemon/status');
+        if (!res.ok) return;
+        const data = (await res.json()) as {
+          config: DaemonConfig;
+          runtime: DashboardPayload['runtime'];
+        };
+        setDashboard((prev) =>
+          prev
+            ? {
+                ...prev,
+                daemonConfig: data.config,
+                runtime: data.runtime,
+              }
+            : prev
+        );
+        if (
+          data.runtime.processedItems !== lastProcessed ||
+          !data.runtime.isScanning
+        ) {
+          lastProcessed = data.runtime.processedItems;
+          if (data.runtime.processedItems > 0 || !data.runtime.isScanning) {
+            void fetchAllState();
+          }
+        }
+      } catch {
+        // ignore transient poll error
+      }
     }, 750);
     return () => clearInterval(id);
   }, [isActiveScan, fetchAllState]);
@@ -168,6 +196,9 @@ export default function App() {
     pollIntervalMin: 30,
     includeCutoffUnmet: false,
     demoMode: false,
+    maxGrabsPerScan: 10,
+    maxActiveDownloads: 8,
+    grabDelaySec: 3,
   };
 
   return (

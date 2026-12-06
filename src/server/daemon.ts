@@ -1,4 +1,12 @@
 import {
+  buildActiveQueueIndex,
+  computeGrabBudget,
+  getSeasonDedupKey,
+  interleaveByInstance,
+  isItemAlreadyInQueue,
+  type ActiveQueueEntry,
+} from '../shared/queuePlanner.ts';
+import {
   evaluateBatch,
   hasFreeleechFlag,
   isKnownPrivateTracker,
@@ -11,6 +19,7 @@ import {
 } from '../shared/scoringEngine.ts';
 import {
   fetchArrIndexers,
+  fetchArrQueue,
   fetchArrReleases,
   fetchArrWanted,
   grabArrRelease,
@@ -50,7 +59,10 @@ export interface DaemonRuntimeStatus {
   totalItems: number;
   grabbedCount: number;
   skippedCount: number;
+  skippedAlreadyQueued: number;
   errorCount: number;
+  activeQueueCount: number | null;
+  maxGrabsLimit: number | null;
   lastScanAt: string | null;
   lastScanDurationMs: number | null;
   lastScanMessage: string | null;
@@ -69,12 +81,30 @@ const runtimeStatus: DaemonRuntimeStatus = {
   totalItems: 0,
   grabbedCount: 0,
   skippedCount: 0,
+  skippedAlreadyQueued: 0,
   errorCount: 0,
+  activeQueueCount: null,
+  maxGrabsLimit: null,
   lastScanAt: null,
   lastScanDurationMs: null,
   lastScanMessage: null,
   nextScanAt: null,
 };
+
+function sleepWithSignal(ms: number, signal: AbortSignal): Promise<void> {
+  if (ms <= 0 || signal.aborted) return Promise.resolve();
+  return new Promise((resolve) => {
+    const onAbort = () => {
+      clearTimeout(timer);
+      resolve();
+    };
+    const timer = setTimeout(() => {
+      signal.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    signal.addEventListener('abort', onAbort, { once: true });
+  });
+}
 
 let timerHandle: ReturnType<typeof setInterval> | null = null;
 let activeScanAbort: AbortController | null = null;
@@ -270,6 +300,35 @@ export function mapRawReleasesToCandidates(
   });
 }
 
+export async function fetchActiveQueuesAcrossInstances(
+  signal?: AbortSignal
+): Promise<{ entries: ActiveQueueEntry[]; activeDownloadCount: number }> {
+  const realInstances = listInstances().filter((i) => i.enabled);
+  if (realInstances.length === 0 || signal?.aborted) {
+    return { entries: [], activeDownloadCount: 0 };
+  }
+
+  const settled = await Promise.allSettled(
+    realInstances.map((inst) => fetchArrQueue(inst, signal))
+  );
+  const entries: ActiveQueueEntry[] = [];
+  let activeDownloadCount = 0;
+
+  settled.forEach((res, idx) => {
+    if (res.status === 'fulfilled') {
+      entries.push(...res.value.entries);
+      activeDownloadCount += res.value.activeDownloadCount;
+    } else if (!signal?.aborted) {
+      console.warn(
+        `[Scorecarrd] Failed fetching queue from ${realInstances[idx]?.name}:`,
+        res.reason instanceof Error ? res.reason.message : res.reason
+      );
+    }
+  });
+
+  return { entries, activeDownloadCount };
+}
+
 export async function listWantedAcrossInstances(
   signal?: AbortSignal,
   onInstanceFetch?: (instanceName: string) => void
@@ -278,19 +337,23 @@ export async function listWantedAcrossInstances(
   const realInstances = listInstances().filter((i) => i.enabled);
   const results: WantedMediaItem[] = [];
 
-  for (const inst of realInstances) {
-    if (signal?.aborted) break;
-    onInstanceFetch?.(inst.name);
-    try {
-      const items = await fetchArrWanted(inst, cfg.includeCutoffUnmet, signal);
-      results.push(...items);
-    } catch (err) {
-      if (signal?.aborted) break;
-      console.error(
-        `[Scorecarrd] Failed fetching wanted items from ${inst.name}:`,
-        err instanceof Error ? err.message : err
-      );
-    }
+  if (realInstances.length > 0 && !signal?.aborted) {
+    onInstanceFetch?.(realInstances.map((i) => i.name).join(' & '));
+    const settled = await Promise.allSettled(
+      realInstances.map((inst) =>
+        fetchArrWanted(inst, cfg.includeCutoffUnmet, signal)
+      )
+    );
+    settled.forEach((res, idx) => {
+      if (res.status === 'fulfilled') {
+        results.push(...res.value);
+      } else if (!signal?.aborted) {
+        console.error(
+          `[Scorecarrd] Failed fetching wanted items from ${realInstances[idx]?.name}:`,
+          res.reason instanceof Error ? res.reason.message : res.reason
+        );
+      }
+    });
   }
 
   if (cfg.demoMode && !signal?.aborted) {
@@ -488,34 +551,101 @@ export async function runDaemonScan(reason: string = 'scheduled'): Promise<{
   runtimeStatus.cancelRequested = false;
   runtimeStatus.scanStartedAt = new Date(started).toISOString();
   runtimeStatus.scanMode = cfg.dryRun ? 'dry_run' : 'live';
-  runtimeStatus.currentStage = 'Fetching Wanted queues from *arr instances...';
+  runtimeStatus.currentStage = 'Checking active *arr download queues...';
   runtimeStatus.currentInstance = null;
   runtimeStatus.currentItemTitle = null;
   runtimeStatus.processedItems = 0;
   runtimeStatus.totalItems = 0;
   runtimeStatus.grabbedCount = 0;
   runtimeStatus.skippedCount = 0;
+  runtimeStatus.skippedAlreadyQueued = 0;
   runtimeStatus.errorCount = 0;
+  runtimeStatus.activeQueueCount = null;
+  runtimeStatus.maxGrabsLimit = null;
 
   let evaluatedItems = 0;
   let decisionsLogged = 0;
 
   try {
     const weights = getWeights();
-    const wanted = await listWantedAcrossInstances(
+    const activeQueue = await fetchActiveQueuesAcrossInstances(
+      abortController.signal
+    );
+    if (abortController.signal.aborted) {
+      return {
+        skipped: false,
+        cancelled: true,
+        evaluatedItems: 0,
+        decisionsLogged: 0,
+        message: 'Scan stopped by user',
+      };
+    }
+
+    runtimeStatus.activeQueueCount = activeQueue.activeDownloadCount;
+    const budget = computeGrabBudget({
+      dryRun: cfg.dryRun,
+      maxGrabsPerScan: cfg.maxGrabsPerScan,
+      maxActiveDownloads: cfg.maxActiveDownloads,
+      activeDownloads: activeQueue.activeDownloadCount,
+    });
+    runtimeStatus.maxGrabsLimit = Number.isFinite(budget.maxNewGrabs)
+      ? budget.maxNewGrabs
+      : null;
+
+    if (!budget.canGrabMore) {
+      const durationMs = Date.now() - started;
+      runtimeStatus.lastScanAt = new Date().toISOString();
+      runtimeStatus.lastScanDurationMs = durationMs;
+      runtimeStatus.lastScanMessage = `Live Grab scan deferred: ${budget.blockReason}`;
+      return {
+        skipped: true,
+        cancelled: false,
+        evaluatedItems: 0,
+        decisionsLogged: 0,
+        message: runtimeStatus.lastScanMessage,
+      };
+    }
+
+    runtimeStatus.currentStage = 'Fetching Wanted queues from *arr instances...';
+    const rawWanted = await listWantedAcrossInstances(
       abortController.signal,
-      (instName) => {
-        runtimeStatus.currentInstance = instName;
-        runtimeStatus.currentStage = `Fetching Wanted queue from ${instName}...`;
+      (instNames) => {
+        runtimeStatus.currentInstance = instNames;
+        runtimeStatus.currentStage = `Fetching Wanted queues (${instNames})...`;
       }
     );
 
+    const queueIndex = buildActiveQueueIndex(activeQueue.entries);
+    const filteredWanted = rawWanted.filter((item) => {
+      if (isItemAlreadyInQueue(item, queueIndex)) {
+        runtimeStatus.skippedAlreadyQueued += 1;
+        return false;
+      }
+      return true;
+    });
+
+    const wanted = interleaveByInstance(filteredWanted);
     runtimeStatus.totalItems = wanted.length;
+
+    const grabbedSeasonKeys = new Set<string>();
+    let capReached = false;
 
     for (let idx = 0; idx < wanted.length; idx += 1) {
       if (abortController.signal.aborted) break;
 
+      if (runtimeStatus.grabbedCount >= budget.maxNewGrabs) {
+        capReached = true;
+        break;
+      }
+
       const item = wanted[idx];
+      const seasonKey = getSeasonDedupKey(item);
+      if (seasonKey && grabbedSeasonKeys.has(seasonKey)) {
+        runtimeStatus.skippedAlreadyQueued += 1;
+        runtimeStatus.processedItems = idx + 1;
+        continue;
+      }
+
       runtimeStatus.currentInstance = item.instanceName;
       runtimeStatus.currentItemTitle = item.title;
       runtimeStatus.currentStage = `Querying indexers on ${item.instanceName} (${idx + 1}/${wanted.length})...`;
@@ -550,6 +680,9 @@ export async function runDaemonScan(reason: string = 'scheduled'): Promise<{
                 evalOut.winner.candidate.indexerId || 0,
                 abortController.signal
               );
+              if (evalOut.winner.candidate.fullSeason && seasonKey) {
+                grabbedSeasonKeys.add(seasonKey);
+              }
             }
           }
 
@@ -573,6 +706,19 @@ export async function runDaemonScan(reason: string = 'scheduled'): Promise<{
           });
           runtimeStatus.grabbedCount += 1;
           decisionsLogged += 1;
+
+          if (
+            !cfg.dryRun &&
+            cfg.grabDelaySec > 0 &&
+            runtimeStatus.grabbedCount < budget.maxNewGrabs &&
+            idx + 1 < wanted.length
+          ) {
+            runtimeStatus.currentStage = `Pacing seedbox (${cfg.grabDelaySec}s delay before next search)...`;
+            await sleepWithSignal(
+              cfg.grabDelaySec * 1000,
+              abortController.signal
+            );
+          }
         } else {
           insertDecisionLog({
             instanceId: item.instanceId,
@@ -635,13 +781,22 @@ export async function runDaemonScan(reason: string = 'scheduled'): Promise<{
     runtimeStatus.lastScanAt = new Date().toISOString();
     runtimeStatus.lastScanDurationMs = durationMs;
     const modeLabel = cfg.dryRun ? 'Dry-Run' : 'Live Grab';
+    const queuedNote =
+      runtimeStatus.skippedAlreadyQueued > 0
+        ? ` · ${runtimeStatus.skippedAlreadyQueued} already queued`
+        : '';
 
     if (cancelled) {
       runtimeStatus.lastScanMessage = `${modeLabel} scan stopped by user after ${runtimeStatus.processedItems}/${runtimeStatus.totalItems} items (${(durationMs / 1000).toFixed(1)}s)`;
+    } else if (capReached) {
+      runtimeStatus.lastScanMessage = `${modeLabel} scan paused at cap (${runtimeStatus.grabbedCount}/${budget.maxNewGrabs} grabs) after ${runtimeStatus.processedItems}/${runtimeStatus.totalItems} items in ${(durationMs / 1000).toFixed(1)}s${queuedNote}`;
     } else if (runtimeStatus.totalItems === 0) {
-      runtimeStatus.lastScanMessage = `${modeLabel} scan complete: no wanted items queued (connect an *arr instance or enable Demo Mode)`;
+      runtimeStatus.lastScanMessage =
+        runtimeStatus.skippedAlreadyQueued > 0
+          ? `${modeLabel} scan complete: all ${runtimeStatus.skippedAlreadyQueued} wanted items are already downloading in *arr`
+          : `${modeLabel} scan complete: no wanted items queued (connect an *arr instance or enable Demo Mode)`;
     } else {
-      runtimeStatus.lastScanMessage = `${modeLabel} scan (${reason}) processed ${runtimeStatus.processedItems}/${runtimeStatus.totalItems} items in ${(durationMs / 1000).toFixed(1)}s · ${runtimeStatus.grabbedCount} picked, ${runtimeStatus.skippedCount} skipped, ${runtimeStatus.errorCount} errors`;
+      runtimeStatus.lastScanMessage = `${modeLabel} scan (${reason}) processed ${runtimeStatus.processedItems}/${runtimeStatus.totalItems} items in ${(durationMs / 1000).toFixed(1)}s · ${runtimeStatus.grabbedCount} picked, ${runtimeStatus.skippedCount} skipped, ${runtimeStatus.errorCount} errors${queuedNote}`;
     }
 
     return {

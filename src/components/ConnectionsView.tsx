@@ -278,7 +278,7 @@ export function ConnectionsView({
           </div>
           <p className="text-xs text-[#9a9a9a]">
             {backupStatus ||
-              'State automatically checkpoints to disk and mirrors to scorecarrd.config.json inside CONFIG_DIR across container updates.'}
+              'State flushes to SQLite and mirrors to scorecarrd.config.json inside CONFIG_DIR. In Docker, bind-mount a persistent host folder or named volume to /config (e.g. -v /appdata/scorecarrd:/config) so updates keep your instances.'}
           </p>
         </div>
         <div className="flex items-center gap-2 shrink-0">

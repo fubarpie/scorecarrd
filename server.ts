@@ -134,6 +134,13 @@ async function startServer() {
     res.json({ results: evaluateBatch(candidates, weights) });
   });
 
+  app.get('/api/daemon/status', (_req, res) => {
+    res.json({
+      config: getDaemonConfig(),
+      runtime: getDaemonRuntimeStatus(),
+    });
+  });
+
   app.get('/api/daemon', (_req, res) => {
     res.json({
       config: getDaemonConfig(),

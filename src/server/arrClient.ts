@@ -1,3 +1,4 @@
+import type { ActiveQueueEntry } from '../shared/queuePlanner.ts';
 import type { ArrInstanceRecord } from './db.ts';
 import type { RawArrIndexer, RawArrRelease, WantedMediaItem } from './mockArr.ts';
 
@@ -97,6 +98,63 @@ export async function fetchArrIndexers(
     enableInteractiveSearch: item.enableInteractiveSearch !== false,
     tags: Array.isArray(item.tags) ? item.tags : [],
   }));
+}
+
+export async function fetchArrQueue(
+  instance: ArrInstanceRecord,
+  signal?: AbortSignal
+): Promise<{ entries: ActiveQueueEntry[]; activeDownloadCount: number }> {
+  const endpoint =
+    instance.type === 'sonarr'
+      ? '/api/v3/queue?page=1&pageSize=200&includeEpisode=true'
+      : '/api/v3/queue?page=1&pageSize=200';
+  const data = await arrFetch<{ records?: Array<Record<string, unknown>> }>(
+    instance.baseUrl,
+    instance.apiKey,
+    endpoint,
+    { signal, timeoutMs: 15000 }
+  );
+  const records = Array.isArray(data.records) ? data.records : [];
+  const entries: ActiveQueueEntry[] = [];
+  const uniqueDownloads = new Set<string>();
+
+  for (const rec of records) {
+    const status = String(rec.status || '').toLowerCase();
+    const trackedState = String(rec.trackedDownloadState || '').toLowerCase();
+    const isFinished = status === 'completed' || trackedState === 'imported';
+    const downloadKey = String(rec.downloadId || rec.id || '');
+
+    if (!isFinished && downloadKey) {
+      uniqueDownloads.add(downloadKey);
+    }
+
+    const ep = rec.episode as Record<string, unknown> | undefined;
+    const title = String(rec.title || '');
+    const seasonNumber =
+      rec.seasonNumber !== undefined
+        ? Number(rec.seasonNumber)
+        : ep?.seasonNumber !== undefined
+          ? Number(ep.seasonNumber)
+          : undefined;
+    const isFullSeason =
+      Boolean(rec.seasonSearch) ||
+      (/\bS\d{1,2}\b/i.test(title) && !/\bS\d{1,2}E\d{1,3}\b/i.test(title));
+
+    entries.push({
+      instanceId: instance.id,
+      movieId: rec.movieId ? Number(rec.movieId) : undefined,
+      episodeId: rec.episodeId ? Number(rec.episodeId) : undefined,
+      seriesId: rec.seriesId ? Number(rec.seriesId) : undefined,
+      seasonNumber,
+      fullSeason: isFullSeason,
+      status: isFinished ? 'completed' : status || 'downloading',
+    });
+  }
+
+  return {
+    entries,
+    activeDownloadCount: uniqueDownloads.size,
+  };
 }
 
 export async function fetchArrWanted(

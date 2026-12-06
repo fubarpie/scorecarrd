@@ -93,8 +93,8 @@ export function DashboardView({
         aria-label="Daemon controls"
         className="rounded-[3px] bg-[#202020] border border-[#323232] overflow-hidden"
       >
-        <div className="px-4 py-3 bg-[#262626] flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-3 min-w-0">
+        <div className="px-4 py-2.5 bg-[#262626] border-b border-[#323232] flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-3 shrink-0">
             <h2 className="font-display text-sm font-semibold text-[#f0f0f0] whitespace-nowrap">
               Background Daemon
             </h2>
@@ -167,6 +167,32 @@ export function DashboardView({
               )}
             </button>
 
+            {isActiveScan ? (
+              <button
+                type="button"
+                onClick={onStopScan}
+                disabled={runtime.cancelRequested}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[3px] text-xs font-semibold bg-[#f05050] text-white hover:bg-[#ff6666] disabled:opacity-60 transition-colors whitespace-nowrap shrink-0"
+              >
+                <Square className="h-3 w-3 fill-current" aria-hidden="true" />
+                {runtime.cancelRequested ? 'Stopping...' : 'Stop Scan'}
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={onRunScan}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[3px] text-xs font-semibold bg-[#27c24c] text-[#111111] hover:bg-[#34d45a] transition-colors whitespace-nowrap shrink-0"
+              >
+                <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                Scan Queues
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Seedbox Pacing & Schedule Strip */}
+        <div className="px-4 py-2 bg-[#202020] flex flex-wrap items-center justify-between gap-2.5">
+          <div className="flex flex-wrap items-center gap-2">
             <div className="flex items-center gap-1.5 bg-[#191919] border border-[#3a3a3a] rounded-[3px] px-2.5 py-1">
               <label
                 htmlFor="poll-interval-select"
@@ -197,7 +223,103 @@ export function DashboardView({
               </select>
             </div>
 
-            <label className="inline-flex items-center gap-2 text-xs text-[#d4d4d4] cursor-pointer select-none px-2.5 py-1.5 rounded-[3px] border border-[#3a3a3a] bg-[#191919]">
+            <div className="flex items-center gap-1.5 bg-[#191919] border border-[#3a3a3a] rounded-[3px] px-2.5 py-1">
+              <label
+                htmlFor="max-grabs-select"
+                className="text-[11px] text-[#9a9a9a] whitespace-nowrap"
+              >
+                Max Grabs
+              </label>
+              <select
+                id="max-grabs-select"
+                value={daemonConfig.maxGrabsPerScan}
+                onChange={(e) =>
+                  onUpdateDaemon({ maxGrabsPerScan: Number(e.target.value) })
+                }
+                className="bg-transparent text-xs font-mono text-[#e6e6e6] focus:outline-none"
+              >
+                <option value={5} className="bg-[#1e1e1e]">
+                  5/scan
+                </option>
+                <option value={10} className="bg-[#1e1e1e]">
+                  10/scan
+                </option>
+                <option value={20} className="bg-[#1e1e1e]">
+                  20/scan
+                </option>
+                <option value={50} className="bg-[#1e1e1e]">
+                  50/scan
+                </option>
+                <option value={0} className="bg-[#1e1e1e]">
+                  No cap
+                </option>
+              </select>
+            </div>
+
+            <div className="flex items-center gap-1.5 bg-[#191919] border border-[#3a3a3a] rounded-[3px] px-2.5 py-1">
+              <label
+                htmlFor="queue-cap-select"
+                className="text-[11px] text-[#9a9a9a] whitespace-nowrap"
+              >
+                Queue Cap
+              </label>
+              <select
+                id="queue-cap-select"
+                value={daemonConfig.maxActiveDownloads}
+                onChange={(e) =>
+                  onUpdateDaemon({ maxActiveDownloads: Number(e.target.value) })
+                }
+                className="bg-transparent text-xs font-mono text-[#e6e6e6] focus:outline-none"
+              >
+                <option value={4} className="bg-[#1e1e1e]">
+                  4 active
+                </option>
+                <option value={8} className="bg-[#1e1e1e]">
+                  8 active
+                </option>
+                <option value={12} className="bg-[#1e1e1e]">
+                  12 active
+                </option>
+                <option value={20} className="bg-[#1e1e1e]">
+                  20 active
+                </option>
+                <option value={0} className="bg-[#1e1e1e]">
+                  No cap
+                </option>
+              </select>
+            </div>
+
+            <div className="flex items-center gap-1.5 bg-[#191919] border border-[#3a3a3a] rounded-[3px] px-2.5 py-1">
+              <label
+                htmlFor="grab-delay-select"
+                className="text-[11px] text-[#9a9a9a] whitespace-nowrap"
+              >
+                Delay
+              </label>
+              <select
+                id="grab-delay-select"
+                value={daemonConfig.grabDelaySec}
+                onChange={(e) =>
+                  onUpdateDaemon({ grabDelaySec: Number(e.target.value) })
+                }
+                className="bg-transparent text-xs font-mono text-[#e6e6e6] focus:outline-none"
+              >
+                <option value={0} className="bg-[#1e1e1e]">
+                  0s
+                </option>
+                <option value={3} className="bg-[#1e1e1e]">
+                  3s
+                </option>
+                <option value={5} className="bg-[#1e1e1e]">
+                  5s
+                </option>
+                <option value={10} className="bg-[#1e1e1e]">
+                  10s
+                </option>
+              </select>
+            </div>
+
+            <label className="inline-flex items-center gap-2 text-xs text-[#d4d4d4] cursor-pointer select-none px-2.5 py-1 rounded-[3px] border border-[#3a3a3a] bg-[#191919]">
               <input
                 type="checkbox"
                 checked={daemonConfig.includeCutoffUnmet}
@@ -208,28 +330,11 @@ export function DashboardView({
               />
               <span className="whitespace-nowrap">Cutoff Unmet</span>
             </label>
-
-            {isActiveScan ? (
-              <button
-                type="button"
-                onClick={onStopScan}
-                disabled={runtime.cancelRequested}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[3px] text-xs font-semibold bg-[#f05050] text-white hover:bg-[#ff6666] disabled:opacity-60 transition-colors whitespace-nowrap shrink-0"
-              >
-                <Square className="h-3 w-3 fill-current" aria-hidden="true" />
-                {runtime.cancelRequested ? 'Stopping...' : 'Stop Scan'}
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={onRunScan}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[3px] text-xs font-semibold bg-[#27c24c] text-[#111111] hover:bg-[#34d45a] transition-colors whitespace-nowrap shrink-0"
-              >
-                <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-                Scan Queues
-              </button>
-            )}
           </div>
+
+          <span className="text-[11px] text-[#8a8a8a]">
+            Round-robins Radarr & Sonarr · skips items already in queue
+          </span>
         </div>
 
         {/* Live Active Scan Progress Panel */}
@@ -285,8 +390,22 @@ export function DashboardView({
                   {runtime.scanMode === 'live' ? 'LIVE GRAB' : 'DRY-RUN'}
                 </span>
               </span>
-              <span>Picked/Grabbed: {runtime.grabbedCount}</span>
+              <span>
+                Picked/Grabbed: {runtime.grabbedCount}
+                {runtime.maxGrabsLimit !== null ? `/${runtime.maxGrabsLimit}` : ''}
+              </span>
+              {runtime.activeQueueCount !== null && (
+                <span>
+                  *arr Queue: {runtime.activeQueueCount}
+                  {daemonConfig.maxActiveDownloads > 0
+                    ? `/${daemonConfig.maxActiveDownloads}`
+                    : ''}
+                </span>
+              )}
               <span>Skipped: {runtime.skippedCount}</span>
+              {runtime.skippedAlreadyQueued > 0 && (
+                <span>Already Queued: {runtime.skippedAlreadyQueued}</span>
+              )}
               <span className={runtime.errorCount > 0 ? 'text-[#f05050]' : ''}>
                 Errors: {runtime.errorCount}
               </span>

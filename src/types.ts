@@ -40,6 +40,9 @@ export interface DaemonConfig {
   pollIntervalMin: number;
   includeCutoffUnmet: boolean;
   demoMode: boolean;
+  maxGrabsPerScan: number;
+  maxActiveDownloads: number;
+  grabDelaySec: number;
 }
 
 export interface DaemonRuntimeStatus {
@@ -54,7 +57,10 @@ export interface DaemonRuntimeStatus {
   totalItems: number;
   grabbedCount: number;
   skippedCount: number;
+  skippedAlreadyQueued: number;
   errorCount: number;
+  activeQueueCount: number | null;
+  maxGrabsLimit: number | null;
   lastScanAt: string | null;
   lastScanDurationMs: number | null;
   lastScanMessage: string | null;

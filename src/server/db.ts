@@ -58,6 +58,9 @@ export interface DaemonConfig {
   pollIntervalMin: number;
   includeCutoffUnmet: boolean;
   demoMode: boolean;
+  maxGrabsPerScan: number;
+  maxActiveDownloads: number;
+  grabDelaySec: number;
 }
 
 export interface DecisionLogRecord {
@@ -111,6 +114,9 @@ export const DEFAULT_DAEMON_CONFIG: DaemonConfig = {
   pollIntervalMin: 30,
   includeCutoffUnmet: false,
   demoMode: false,
+  maxGrabsPerScan: 10,
+  maxActiveDownloads: 8,
+  grabDelaySec: 3,
 };
 
 export const configDir = path.resolve(process.env.CONFIG_DIR || './data');
@@ -196,6 +202,9 @@ const logColumns = db.prepare('PRAGMA table_info(decision_logs)').all() as Array
 if (!logColumns.some((c) => c.name === 'error_message')) {
   db.exec('ALTER TABLE decision_logs ADD COLUMN error_message TEXT');
 }
+db.exec(
+  'CREATE INDEX IF NOT EXISTS idx_decision_logs_lookup ON decision_logs(instance_id, external_id, action)'
+);
 
 function nowIso(): string {
   return new Date().toISOString();
@@ -203,11 +212,13 @@ function nowIso(): string {
 
 function flushWalAndWriteBackup(): void {
   try {
-    db.pragma('wal_checkpoint(PASSIVE)');
+    db.pragma('wal_checkpoint(TRUNCATE)');
     const payload = exportBackupSnapshot();
-    fs.writeFileSync(backupFilePath, JSON.stringify(payload, null, 2), {
+    const tmpPath = `${backupFilePath}.tmp`;
+    fs.writeFileSync(tmpPath, JSON.stringify(payload, null, 2), {
       mode: 0o600,
     });
+    fs.renameSync(tmpPath, backupFilePath);
   } catch (err) {
     console.warn(
       '[Scorecarrd] Failed flushing WAL / writing backup snapshot:',
@@ -293,6 +304,21 @@ export function saveDaemonConfig(
         : current.includeCutoffUnmet,
     demoMode:
       typeof patch.demoMode === 'boolean' ? patch.demoMode : current.demoMode,
+    maxGrabsPerScan:
+      typeof patch.maxGrabsPerScan === 'number' &&
+      Number.isFinite(patch.maxGrabsPerScan)
+        ? Math.min(Math.max(Math.round(patch.maxGrabsPerScan), 0), 100)
+        : current.maxGrabsPerScan,
+    maxActiveDownloads:
+      typeof patch.maxActiveDownloads === 'number' &&
+      Number.isFinite(patch.maxActiveDownloads)
+        ? Math.min(Math.max(Math.round(patch.maxActiveDownloads), 0), 100)
+        : current.maxActiveDownloads,
+    grabDelaySec:
+      typeof patch.grabDelaySec === 'number' &&
+      Number.isFinite(patch.grabDelaySec)
+        ? Math.min(Math.max(Math.round(patch.grabDelaySec), 0), 60)
+        : current.grabDelaySec,
   };
   db.prepare(
     `INSERT INTO settings (key, value_json, updated_at)
@@ -622,6 +648,12 @@ export function insertDecisionLog(entry: {
       now
     );
 
+  // Keep SQLite compact over long-running deployments by pruning beyond the newest 250 decision records
+  db.prepare(
+    `DELETE FROM decision_logs
+     WHERE id NOT IN (SELECT id FROM decision_logs ORDER BY id DESC LIMIT 250)`
+  ).run();
+
   return {
     id: Number(res.lastInsertRowid),
     ...entry,
@@ -828,12 +860,19 @@ export function importBackupSnapshot(payload: Partial<ConfigBackupPayload>): {
   return { restoredInstances };
 }
 
-// Auto-restore from backup JSON if instances table is empty on boot (survives DB file loss during container rebuilds)
+// Auto-restore from backup JSON if DB lost state on boot (survives DB file loss across updates when CONFIG_DIR is mounted)
+const hasAnySettings = Boolean(
+  db.prepare('SELECT 1 FROM settings LIMIT 1').get()
+);
 if (listInstances().length === 0 && fs.existsSync(backupFilePath)) {
   try {
     const raw = fs.readFileSync(backupFilePath, 'utf-8');
     const parsed = JSON.parse(raw) as ConfigBackupPayload;
-    if (Array.isArray(parsed.instances) && parsed.instances.length > 0) {
+    const hasBackupInstances =
+      Array.isArray(parsed.instances) && parsed.instances.length > 0;
+    const shouldRestoreSettingsOnly =
+      !hasAnySettings && Boolean(parsed.weights || parsed.daemonConfig);
+    if (hasBackupInstances || shouldRestoreSettingsOnly) {
       const result = importBackupSnapshot(parsed);
       console.log(
         `[Scorecarrd] Auto-restored ${result.restoredInstances} instance(s) from ${backupFilePath}`
@@ -845,4 +884,6 @@ if (listInstances().length === 0 && fs.existsSync(backupFilePath)) {
       err instanceof Error ? err.message : err
     );
   }
+} else if ((listInstances().length > 0 || hasAnySettings) && !fs.existsSync(backupFilePath)) {
+  flushWalAndWriteBackup();
 }
