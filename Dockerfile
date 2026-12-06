@@ -38,6 +38,7 @@ COPY --from=builder /app/dist ./dist
 COPY --from=builder /app/src/shared ./src/shared
 
 RUN mkdir -p /config
+VOLUME ["/config"]
 
 EXPOSE 7890
 

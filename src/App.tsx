@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Menu, RefreshCw } from 'lucide-react';
+import { Menu, RefreshCw, Square } from 'lucide-react';
 import {
   DEFAULT_WEIGHTS,
   type UtilityWeights,
@@ -64,6 +64,17 @@ export default function App() {
     void fetchAllState();
   }, [fetchAllState]);
 
+  const isActiveScan = scanning || Boolean(dashboard?.runtime.isScanning);
+
+  // Live poll every 750ms while a scan is active so item-by-item progress streams in real time
+  useEffect(() => {
+    if (!isActiveScan) return;
+    const id = setInterval(() => {
+      void fetchAllState();
+    }, 750);
+    return () => clearInterval(id);
+  }, [isActiveScan, fetchAllState]);
+
   const handleUpdateDaemon = async (patch: Partial<DaemonConfig>) => {
     const res = await fetch('/api/daemon', {
       method: 'PUT',
@@ -87,6 +98,28 @@ export default function App() {
       await fetchAllState();
     } finally {
       setScanning(false);
+    }
+  };
+
+  const handleStopScan = async () => {
+    try {
+      const res = await fetch('/api/daemon/stop', { method: 'POST' });
+      const data = await res.json();
+      if (data.message) {
+        setScanMessage(data.message);
+      }
+      await fetchAllState();
+    } catch {
+      // ignore transient network errors during abort
+    }
+  };
+
+  const handleClearDecisions = async (mode: 'all' | 'dry_run') => {
+    const res = await fetch(`/api/decisions?mode=${mode}`, {
+      method: 'DELETE',
+    });
+    if (res.ok) {
+      await fetchAllState();
     }
   };
 
@@ -167,7 +200,7 @@ export default function App() {
           </div>
 
           <div className="hidden md:flex items-center gap-3 text-xs text-[#a0a0a0] whitespace-nowrap">
-            <span>Utility Engine v2</span>
+            <span>Utility Engine</span>
             <span className="text-[#4a4a4a]" aria-hidden="true">
               |
             </span>
@@ -181,18 +214,27 @@ export default function App() {
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={handleRunScan}
-              disabled={scanning || !dashboard}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[3px] text-xs font-semibold bg-[#35c5f4] text-[#111111] hover:bg-[#5cd0f7] disabled:opacity-50 transition-colors whitespace-nowrap shrink-0"
-            >
-              <RefreshCw
-                className={`h-3.5 w-3.5 ${scanning ? 'animate-spin' : ''}`}
-                aria-hidden="true"
-              />
-              {scanning ? 'Scanning...' : 'Run Scan Now'}
-            </button>
+            {isActiveScan ? (
+              <button
+                type="button"
+                onClick={handleStopScan}
+                disabled={Boolean(dashboard?.runtime.cancelRequested)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[3px] text-xs font-semibold bg-[#f05050] text-white hover:bg-[#ff6666] disabled:opacity-60 transition-colors whitespace-nowrap shrink-0"
+              >
+                <Square className="h-3 w-3 fill-current" aria-hidden="true" />
+                {dashboard?.runtime.cancelRequested ? 'Stopping...' : 'Stop Scan'}
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={handleRunScan}
+                disabled={!dashboard}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[3px] text-xs font-semibold bg-[#35c5f4] text-[#111111] hover:bg-[#5cd0f7] disabled:opacity-50 transition-colors whitespace-nowrap shrink-0"
+              >
+                <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                Run Scan Now
+              </button>
+            )}
           </div>
         </header>
 
@@ -221,6 +263,8 @@ export default function App() {
                   scanMessage={scanMessage}
                   onUpdateDaemon={handleUpdateDaemon}
                   onRunScan={handleRunScan}
+                  onStopScan={handleStopScan}
+                  onClearDecisions={handleClearDecisions}
                   onEnableDemoAndScan={handleEnableDemoAndScan}
                   onNavigate={setActiveTab}
                 />
@@ -251,6 +295,7 @@ export default function App() {
               {activeTab === 'connections' && (
                 <ConnectionsView
                   demoMode={dashboard.daemonConfig.demoMode}
+                  configDir={dashboard.configDir}
                   onToggleDemoMode={(next) =>
                     handleUpdateDaemon({ demoMode: next })
                   }

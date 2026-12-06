@@ -268,7 +268,7 @@ export function SearchView({
 
             {!selectedItem ? (
               <div className="p-10 text-center text-xs text-[#9a9a9a]">
-                Click "Evaluate Releases" on any movie or series item to run the Identity Gate and v2 Utility Engine.
+                Click "Evaluate Releases" on any movie or series item to run the Identity Gate and Utility Engine.
               </div>
             ) : evaluating ? (
               <div className="p-10 flex items-center justify-center gap-2 text-xs text-[#cccccc]">

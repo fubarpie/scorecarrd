@@ -10,12 +10,17 @@ import {
 } from './src/shared/scoringEngine.ts';
 import { testArrConnection, validateArrUrl } from './src/server/arrClient.ts';
 import {
+  clearDecisionLogs,
+  closeDatabaseCleanly,
+  configDir,
   createInstance,
   deleteInstance,
+  exportBackupSnapshot,
   getDaemonConfig,
   getDecisionStats,
   getInstanceById,
   getWeights,
+  importBackupSnapshot,
   listDecisionLogs,
   listInstances,
   maskInstance,
@@ -23,6 +28,7 @@ import {
   saveWeights,
   updateIndexerOverride,
   updateInstance,
+  type ConfigBackupPayload,
 } from './src/server/db.ts';
 import {
   ensureMockIndexersSynced,
@@ -33,11 +39,15 @@ import {
   listWantedAcrossInstances,
   restartDaemonScheduler,
   runDaemonScan,
+  stopDaemonScan,
+  stopDaemonScheduler,
   syncAllIndexers,
   syncInstanceIndexers,
   triggerWebhookEvaluation,
 } from './src/server/daemon.ts';
 import { MOCK_INSTANCES, type WantedMediaItem } from './src/server/mockArr.ts';
+
+const APP_VERSION = '0.1.0';
 
 function sanitizeWeights(input: Partial<UtilityWeights>): UtilityWeights {
   const clamp = (val: unknown, min: number, max: number, fallback: number) => {
@@ -73,10 +83,15 @@ function sanitizeWeights(input: Partial<UtilityWeights>): UtilityWeights {
 
 async function startServer() {
   const app = express();
-  app.use(express.json({ limit: '1mb' }));
+  app.use(express.json({ limit: '2mb' }));
 
   app.get('/api/health', (_req, res) => {
-    res.json({ ok: true, service: 'scorecarrd', timestamp: new Date().toISOString() });
+    res.json({
+      ok: true,
+      service: 'scorecarrd',
+      version: APP_VERSION,
+      timestamp: new Date().toISOString(),
+    });
   });
 
   app.get('/api/dashboard', (_req, res) => {
@@ -87,9 +102,11 @@ async function startServer() {
       ? [...realInstances, ...MOCK_INSTANCES]
       : realInstances;
     const stats = getDecisionStats();
-    const decisions = listDecisionLogs(30);
+    const decisions = listDecisionLogs(100);
 
     res.json({
+      version: APP_VERSION,
+      configDir,
       daemonConfig,
       runtime,
       connectedCount: activeInstances.filter((i) => i.enabled).length,
@@ -143,7 +160,7 @@ async function startServer() {
         ...result,
         runtime: getDaemonRuntimeStatus(),
         stats: getDecisionStats(),
-        decisions: listDecisionLogs(30),
+        decisions: listDecisionLogs(100),
       });
     } catch (err) {
       res.status(500).json({
@@ -152,14 +169,61 @@ async function startServer() {
     }
   });
 
+  app.post('/api/daemon/stop', (_req, res) => {
+    const outcome = stopDaemonScan();
+    res.json({
+      ...outcome,
+      runtime: getDaemonRuntimeStatus(),
+    });
+  });
+
+  app.delete('/api/decisions', (req, res) => {
+    const mode = req.query.mode === 'dry_run' ? 'dry_run' : 'all';
+    const deleted = clearDecisionLogs(mode);
+    res.json({
+      ok: true,
+      deleted,
+      stats: getDecisionStats(),
+      decisions: listDecisionLogs(100),
+    });
+  });
+
   app.get('/api/instances', (_req, res) => {
     const cfg = getDaemonConfig();
     const real = listInstances().map(maskInstance);
     res.json({
+      configDir,
       demoMode: cfg.demoMode,
       instances: real,
       mockInstances: cfg.demoMode ? MOCK_INSTANCES : [],
     });
+  });
+
+  app.get('/api/backup', (_req, res) => {
+    const snapshot = exportBackupSnapshot();
+    res.setHeader(
+      'Content-Disposition',
+      'attachment; filename="scorecarrd-backup.json"'
+    );
+    res.json(snapshot);
+  });
+
+  app.post('/api/backup/import', (req, res) => {
+    try {
+      const payload = (req.body || {}) as Partial<ConfigBackupPayload>;
+      if (Array.isArray(payload.instances)) {
+        for (const inst of payload.instances) {
+          if (inst?.baseUrl) validateArrUrl(String(inst.baseUrl));
+        }
+      }
+      const result = importBackupSnapshot(payload);
+      restartDaemonScheduler();
+      res.json({ ok: true, ...result });
+    } catch (err) {
+      res.status(400).json({
+        error: err instanceof Error ? err.message : 'Failed importing backup',
+      });
+    }
   });
 
   app.post('/api/instances/test', async (req, res) => {
@@ -412,10 +476,23 @@ async function startServer() {
   }
 
   const port = Number(process.env.PORT || 3000);
-  app.listen(port, '0.0.0.0', () => {
-    console.log(`[Scorecarrd] Server listening on http://0.0.0.0:${port}`);
+  const server = app.listen(port, '0.0.0.0', () => {
+    console.log(`[Scorecarrd v${APP_VERSION}] Listening on http://0.0.0.0:${port} (configDir=${configDir})`);
     restartDaemonScheduler();
   });
+
+  const gracefulShutdown = (signalName: string) => {
+    console.log(`[Scorecarrd] Received ${signalName}, flushing database and shutting down...`);
+    stopDaemonScheduler();
+    closeDatabaseCleanly();
+    server.close(() => {
+      process.exit(0);
+    });
+    setTimeout(() => process.exit(0), 2000).unref();
+  };
+
+  process.on('SIGTERM', () => gracefulShutdown('SIGTERM'));
+  process.on('SIGINT', () => gracefulShutdown('SIGINT'));
 }
 
 startServer().catch((err) => {

@@ -22,24 +22,34 @@ export function validateArrUrl(rawUrl: string): URL {
   return parsed;
 }
 
+interface ArrFetchOptions {
+  init?: RequestInit;
+  signal?: AbortSignal;
+  timeoutMs?: number;
+}
+
 async function arrFetch<T>(
   baseUrl: string,
   apiKey: string,
   endpoint: string,
-  init: RequestInit = {}
+  options: ArrFetchOptions = {}
 ): Promise<T> {
   const parsed = validateArrUrl(baseUrl);
   const cleanBase = parsed.toString().replace(/\/+$/, '');
   const url = `${cleanBase}${endpoint.startsWith('/') ? '' : '/'}${endpoint}`;
+  const timeoutSignal = AbortSignal.timeout(options.timeoutMs ?? 20000);
+  const combinedSignal = options.signal
+    ? AbortSignal.any([options.signal, timeoutSignal])
+    : timeoutSignal;
 
   const res = await fetch(url, {
-    ...init,
+    ...(options.init || {}),
     headers: {
       'X-Api-Key': apiKey,
       'Content-Type': 'application/json',
-      ...(init.headers || {}),
+      ...(options.init?.headers || {}),
     },
-    signal: AbortSignal.timeout(15000),
+    signal: combinedSignal,
   });
 
   if (!res.ok) {
@@ -58,7 +68,7 @@ export async function testArrConnection(
     version?: string;
     appName?: string;
     osName?: string;
-  }>(baseUrl, apiKey, '/api/v3/system/status');
+  }>(baseUrl, apiKey, '/api/v3/system/status', { timeoutMs: 12000 });
 
   return {
     ok: true,
@@ -69,12 +79,14 @@ export async function testArrConnection(
 }
 
 export async function fetchArrIndexers(
-  instance: ArrInstanceRecord
+  instance: ArrInstanceRecord,
+  signal?: AbortSignal
 ): Promise<RawArrIndexer[]> {
   const raw = await arrFetch<Array<Record<string, unknown>>>(
     instance.baseUrl,
     instance.apiKey,
-    '/api/v3/indexer'
+    '/api/v3/indexer',
+    { signal, timeoutMs: 15000 }
   );
   return raw.map((item) => ({
     id: Number(item.id),
@@ -89,26 +101,36 @@ export async function fetchArrIndexers(
 
 export async function fetchArrWanted(
   instance: ArrInstanceRecord,
-  includeCutoffUnmet: boolean
+  includeCutoffUnmet: boolean,
+  signal?: AbortSignal
 ): Promise<WantedMediaItem[]> {
   const items: WantedMediaItem[] = [];
   const seenKeys = new Set<string>();
+  const seriesCache = new Map<number, Record<string, unknown>>();
 
-  const endpoints = ['/api/v3/wanted/missing?page=1&pageSize=25&monitored=true'];
+  const baseQuery =
+    instance.type === 'sonarr'
+      ? 'page=1&pageSize=50&monitored=true&includeSeries=true&sortKey=airDateUtc&sortDirection=descending'
+      : 'page=1&pageSize=50&monitored=true';
+
+  const endpoints = [`/api/v3/wanted/missing?${baseQuery}`];
   if (includeCutoffUnmet) {
-    endpoints.push('/api/v3/wanted/cutoff?page=1&pageSize=25&monitored=true');
+    endpoints.push(`/api/v3/wanted/cutoff?${baseQuery}`);
   }
 
   for (const ep of endpoints) {
+    if (signal?.aborted) break;
     const isCutoff = ep.includes('/cutoff');
     const data = await arrFetch<{ records?: Array<Record<string, unknown>> }>(
       instance.baseUrl,
       instance.apiKey,
-      ep
+      ep,
+      { signal, timeoutMs: 25000 }
     );
     const records = Array.isArray(data.records) ? data.records : [];
 
     for (const rec of records) {
+      if (signal?.aborted) break;
       if (instance.type === 'radarr') {
         const movieId = Number(rec.id);
         const key = `movie-${movieId}`;
@@ -136,23 +158,52 @@ export async function fetchArrWanted(
         });
       } else {
         const episodeId = Number(rec.id);
-        const series = (rec.series as Record<string, unknown> | undefined) || {};
-        const seriesId = Number(rec.seriesId || series.id || 0);
-        const seasonNumber = Number(rec.seasonNumber || 1);
-        const episodeNumber = Number(rec.episodeNumber || 1);
-        const runtime = Number(series.runtime || rec.runtime || 45) || 45;
-        const seriesTitle = String(series.title || `Series #${seriesId}`);
+        const seriesId = Number(
+          rec.seriesId ||
+            ((rec.series as Record<string, unknown> | undefined)?.id ?? 0)
+        );
+        let series =
+          (rec.series as Record<string, unknown> | undefined) || undefined;
+
+        if ((!series || !series.title) && seriesId > 0) {
+          if (seriesCache.has(seriesId)) {
+            series = seriesCache.get(seriesId);
+          } else {
+            try {
+              const fetchedSeries = await arrFetch<Record<string, unknown>>(
+                instance.baseUrl,
+                instance.apiKey,
+                `/api/v3/series/${seriesId}`,
+                { signal, timeoutMs: 12000 }
+              );
+              seriesCache.set(seriesId, fetchedSeries);
+              series = fetchedSeries;
+            } catch {
+              // ignore if aborted or single lookup fails
+            }
+          }
+        }
+
+        const safeSeries = series || {};
+        const seasonNumber = Number(rec.seasonNumber ?? 1);
+        const episodeNumber = Number(rec.episodeNumber ?? 1);
+        const runtime = Number(safeSeries.runtime || rec.runtime || 45) || 45;
+        const seriesTitle = String(
+          safeSeries.title || rec.seriesTitle || `Series #${seriesId}`
+        );
 
         const key = `ep-${episodeId}`;
         if (seenKeys.has(key)) continue;
         seenKeys.add(key);
 
         let monitoredEpisodeCount = 1;
-        if (Array.isArray(series.seasons)) {
-          const matchedSeason = (series.seasons as Array<Record<string, unknown>>).find(
-            (s) => Number(s.seasonNumber) === seasonNumber
-          );
-          const stats = matchedSeason?.statistics as Record<string, unknown> | undefined;
+        if (Array.isArray(safeSeries.seasons)) {
+          const matchedSeason = (
+            safeSeries.seasons as Array<Record<string, unknown>>
+          ).find((s) => Number(s.seasonNumber) === seasonNumber);
+          const stats = matchedSeason?.statistics as
+            | Record<string, unknown>
+            | undefined;
           if (stats && Number(stats.episodeCount) > 0) {
             monitoredEpisodeCount = Number(stats.episodeCount);
           }
@@ -172,8 +223,8 @@ export async function fetchArrWanted(
           episodeCount: monitoredEpisodeCount,
           matchTitle: seriesTitle,
           title: `${seriesTitle} — ${epLabel} ${String(rec.title || '')}`.trim(),
-          subtitle: `${series.year || 'Series'} · ${runtime} min/ep (${monitoredEpisodeCount} eps in S${seasonNumber}) · ${isCutoff ? 'Cutoff Unmet' : 'Missing'}`,
-          year: Number(series.year || 0),
+          subtitle: `${safeSeries.year || 'Series'} · ${runtime} min/ep (${monitoredEpisodeCount} eps in S${seasonNumber}) · ${isCutoff ? 'Cutoff Unmet' : 'Missing'}`,
+          year: Number(safeSeries.year || 0),
           runtimeMin: runtime,
           monitored: Boolean(rec.monitored ?? true),
           hasFile: Boolean(rec.hasFile),
@@ -188,12 +239,22 @@ export async function fetchArrWanted(
 
 export async function fetchArrReleases(
   instance: ArrInstanceRecord,
-  item: { mediaType: 'movie' | 'episode' | 'season'; externalId: number; seriesId?: number; seasonNumber?: number }
+  item: {
+    mediaType: 'movie' | 'episode' | 'season';
+    externalId: number;
+    seriesId?: number;
+    seasonNumber?: number;
+  },
+  signal?: AbortSignal
 ): Promise<RawArrRelease[]> {
   let endpoint = '';
   if (instance.type === 'radarr') {
     endpoint = `/api/v3/release?movieId=${encodeURIComponent(String(item.externalId))}`;
-  } else if (item.mediaType === 'season' && item.seriesId && item.seasonNumber !== undefined) {
+  } else if (
+    item.mediaType === 'season' &&
+    item.seriesId &&
+    item.seasonNumber !== undefined
+  ) {
     endpoint = `/api/v3/release?seriesId=${encodeURIComponent(String(item.seriesId))}&seasonNumber=${encodeURIComponent(String(item.seasonNumber))}`;
   } else {
     endpoint = `/api/v3/release?episodeId=${encodeURIComponent(String(item.externalId))}`;
@@ -202,63 +263,69 @@ export async function fetchArrReleases(
   const raw = await arrFetch<Array<Record<string, unknown>>>(
     instance.baseUrl,
     instance.apiKey,
-    endpoint
+    endpoint,
+    { signal, timeoutMs: 65000 }
   );
 
-  return raw.map((r) => ({
-    guid: String(r.guid || ''),
-    indexerId: Number(r.indexerId || 0),
-    indexer: String(r.indexer || 'Unknown'),
-    title: String(r.title || 'Unknown Release'),
-    protocol: String(r.protocol || 'torrent').toLowerCase(),
-    size: Number(r.size || 0),
-    seeders: Number(r.seeders || 0),
-    leechers: Number(r.leechers || 0),
-    indexerFlags: Array.isArray(r.indexerFlags)
-      ? r.indexerFlags.map(String)
-      : typeof r.indexerFlags === 'string'
-        ? r.indexerFlags.split(/[,\s]+/).filter(Boolean)
+  return raw.map((r) => {
+    const rawMovieId = r.movieId ?? r.mappedMovieId;
+    const rawSeriesId = r.seriesId ?? r.mappedSeriesId;
+    return {
+      guid: String(r.guid || ''),
+      indexerId: Number(r.indexerId || 0),
+      indexer: String(r.indexer || 'Unknown'),
+      title: String(r.title || 'Unknown Release'),
+      protocol: String(r.protocol || 'torrent').toLowerCase(),
+      size: Number(r.size || 0),
+      seeders: Number(r.seeders || 0),
+      leechers: Number(r.leechers || 0),
+      indexerFlags: Array.isArray(r.indexerFlags)
+        ? r.indexerFlags.map(String)
+        : typeof r.indexerFlags === 'string'
+          ? r.indexerFlags.split(/[,\s]+/).filter(Boolean)
+          : [],
+      quality: (r.quality as RawArrRelease['quality']) || {},
+      customFormatScore: Number(r.customFormatScore || 0),
+      fullSeason: Boolean(r.fullSeason),
+      episodeNumbers: Array.isArray(r.episodeNumbers)
+        ? r.episodeNumbers.map(Number)
+        : undefined,
+      seasonNumber:
+        r.seasonNumber !== undefined ? Number(r.seasonNumber) : undefined,
+      rejected: Boolean(r.rejected),
+      rejections: Array.isArray(r.rejections)
+        ? r.rejections.map(String)
         : [],
-    quality: (r.quality as RawArrRelease['quality']) || {},
-    customFormatScore: Number(r.customFormatScore || 0),
-    fullSeason: Boolean(r.fullSeason),
-    episodeNumbers: Array.isArray(r.episodeNumbers)
-      ? r.episodeNumbers.map(Number)
-      : undefined,
-    seasonNumber:
-      r.seasonNumber !== undefined ? Number(r.seasonNumber) : undefined,
-    rejected: Boolean(r.rejected),
-    rejections: Array.isArray(r.rejections)
-      ? r.rejections.map(String)
-      : [],
-    movieId:
-      r.movieId === null || r.movieId === undefined
-        ? r.movieId === null
-          ? null
-          : undefined
-        : Number(r.movieId),
-    seriesId:
-      r.seriesId === null || r.seriesId === undefined
-        ? r.seriesId === null
-          ? null
-          : undefined
-        : Number(r.seriesId),
-    mappedTitle:
-      typeof r.movieTitle === 'string'
-        ? r.movieTitle
-        : typeof r.seriesTitle === 'string'
-          ? r.seriesTitle
-          : null,
-  }));
+      movieId:
+        rawMovieId === null || rawMovieId === undefined
+          ? undefined
+          : Number(rawMovieId),
+      seriesId:
+        rawSeriesId === null || rawSeriesId === undefined
+          ? undefined
+          : Number(rawSeriesId),
+      mappedTitle:
+        typeof r.movieTitle === 'string'
+          ? r.movieTitle
+          : typeof r.seriesTitle === 'string'
+            ? r.seriesTitle
+            : null,
+    };
+  });
 }
 
 export async function grabArrRelease(
   instance: ArrInstanceRecord,
   guid: string,
-  indexerId: number
+  indexerId: number,
+  signal?: AbortSignal
 ): Promise<unknown> {
   return arrFetch(instance.baseUrl, instance.apiKey, '/api/v3/release', {
-    method: 'POST',
-    body: JSON.stringify({ guid, indexerId }),
+    signal,
+    timeoutMs: 30000,
+    init: {
+      method: 'POST',
+      body: JSON.stringify({ guid, indexerId }),
+    },
   });
 }

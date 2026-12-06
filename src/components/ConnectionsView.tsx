@@ -1,12 +1,14 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
   Copy,
+  Download,
   Edit3,
   Plus,
   RefreshCw,
   Trash2,
+  Upload,
   Wifi,
 } from 'lucide-react';
 import type {
@@ -17,12 +19,14 @@ import type {
 
 interface ConnectionsViewProps {
   demoMode: boolean;
+  configDir: string;
   onToggleDemoMode: (next: boolean) => Promise<void>;
   onInstancesChanged: () => Promise<void>;
 }
 
 export function ConnectionsView({
   demoMode,
+  configDir,
   onToggleDemoMode,
   onInstancesChanged,
 }: ConnectionsViewProps) {
@@ -46,6 +50,8 @@ export function ConnectionsView({
   const [submitting, setSubmitting] = useState(false);
   const [testing, setTesting] = useState(false);
   const [copiedWebhook, setCopiedWebhook] = useState(false);
+  const [backupStatus, setBackupStatus] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const loadData = async () => {
     setLoading(true);
@@ -191,6 +197,37 @@ export function ConnectionsView({
     }
   };
 
+  const handleExportBackup = () => {
+    window.location.assign('/api/backup');
+  };
+
+  const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setBackupStatus(null);
+    try {
+      const text = await file.text();
+      const json = JSON.parse(text);
+      const res = await fetch('/api/backup/import', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(json),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setBackupStatus(data.error || 'Import failed');
+        return;
+      }
+      setBackupStatus(`Restored ${data.restoredInstances ?? 0} instance(s) and settings`);
+      await loadData();
+      await onInstancesChanged();
+    } catch {
+      setBackupStatus('Invalid backup JSON file');
+    } finally {
+      if (fileInputRef.current) fileInputRef.current.value = '';
+    }
+  };
+
   const webhookUrl =
     typeof window !== 'undefined'
       ? `${window.location.origin}/api/webhook/trigger`
@@ -225,6 +262,50 @@ export function ConnectionsView({
             <span className="font-semibold text-[#fff1c7]">RSS Sync</span> on indexers inside Radarr and Sonarr while keeping{' '}
             <span className="font-semibold text-[#fff1c7]">Interactive Search</span> enabled so Scorecarrd controls release selection.
           </p>
+        </div>
+      </div>
+
+      {/* Config Storage & Backup Strip */}
+      <div className="rounded-[3px] bg-[#202020] border border-[#323232] px-4 py-3 flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+        <div className="space-y-0.5 min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="font-display text-sm font-semibold text-[#f0f0f0]">
+              Config Persistence & Backup
+            </h2>
+            <span className="font-mono text-[11px] text-[#35c5f4] truncate">
+              {configDir}/scorecarrd.db
+            </span>
+          </div>
+          <p className="text-xs text-[#9a9a9a]">
+            {backupStatus ||
+              'State automatically checkpoints to disk and mirrors to scorecarrd.config.json inside CONFIG_DIR across container updates.'}
+          </p>
+        </div>
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={handleExportBackup}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[3px] border border-[#3a3a3a] bg-[#262626] text-xs font-medium text-[#e0e0e0] hover:bg-[#323232] whitespace-nowrap"
+          >
+            <Download className="h-3.5 w-3.5" aria-hidden="true" />
+            Export Backup
+          </button>
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".json,application/json"
+            onChange={handleImportFile}
+            className="hidden"
+            aria-label="Import Scorecarrd config backup JSON"
+          />
+          <button
+            type="button"
+            onClick={() => fileInputRef.current?.click()}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[3px] border border-[#3a3a3a] bg-[#262626] text-xs font-medium text-[#e0e0e0] hover:bg-[#323232] whitespace-nowrap"
+          >
+            <Upload className="h-3.5 w-3.5" aria-hidden="true" />
+            Import Backup
+          </button>
         </div>
       </div>
 
@@ -264,7 +345,6 @@ export function ConnectionsView({
 
       {/* Instances Grid: Form + Configured Connections */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-start">
-        {/* Add/Edit Form */}
         <form
           onSubmit={handleSubmit}
           className="xl:col-span-5 rounded-[3px] bg-[#202020] border border-[#323232] overflow-hidden"
@@ -413,7 +493,6 @@ export function ConnectionsView({
           </div>
         </form>
 
-        {/* Configured Instances List & Webhook */}
         <div className="xl:col-span-7 space-y-4">
           <div className="rounded-[3px] bg-[#202020] border border-[#323232] overflow-hidden">
             <div className="px-4 py-2.5 bg-[#262626] border-b border-[#323232] flex items-center justify-between">
@@ -513,7 +592,6 @@ export function ConnectionsView({
             )}
           </div>
 
-          {/* Webhook Endpoint Strip */}
           <div className="rounded-[3px] bg-[#202020] border border-[#323232] px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
             <div className="space-y-0.5 min-w-0">
               <h3 className="text-xs font-semibold text-[#f0f0f0]">

@@ -16,6 +16,7 @@ import {
   grabArrRelease,
 } from './arrClient.ts';
 import {
+  deleteDryRunLogsForItem,
   getDaemonConfig,
   getIndexerOverrideMap,
   getInstanceById,
@@ -24,7 +25,6 @@ import {
   listIndexersForInstance,
   listInstances,
   upsertIndexerOverride,
-  type ArrInstanceRecord,
   type DecisionLogRecord,
   type IndexerOverrideRecord,
 } from './db.ts';
@@ -40,6 +40,17 @@ import {
 
 export interface DaemonRuntimeStatus {
   isScanning: boolean;
+  cancelRequested: boolean;
+  scanStartedAt: string | null;
+  scanMode: 'dry_run' | 'live' | null;
+  currentStage: string | null;
+  currentInstance: string | null;
+  currentItemTitle: string | null;
+  processedItems: number;
+  totalItems: number;
+  grabbedCount: number;
+  skippedCount: number;
+  errorCount: number;
   lastScanAt: string | null;
   lastScanDurationMs: number | null;
   lastScanMessage: string | null;
@@ -48,6 +59,17 @@ export interface DaemonRuntimeStatus {
 
 const runtimeStatus: DaemonRuntimeStatus = {
   isScanning: false,
+  cancelRequested: false,
+  scanStartedAt: null,
+  scanMode: null,
+  currentStage: null,
+  currentInstance: null,
+  currentItemTitle: null,
+  processedItems: 0,
+  totalItems: 0,
+  grabbedCount: 0,
+  skippedCount: 0,
+  errorCount: 0,
   lastScanAt: null,
   lastScanDurationMs: null,
   lastScanMessage: null,
@@ -55,9 +77,30 @@ const runtimeStatus: DaemonRuntimeStatus = {
 };
 
 let timerHandle: ReturnType<typeof setInterval> | null = null;
+let activeScanAbort: AbortController | null = null;
 
 export function getDaemonRuntimeStatus(): DaemonRuntimeStatus {
   return { ...runtimeStatus };
+}
+
+export function stopDaemonScan(): { stopping: boolean; message: string } {
+  if (!runtimeStatus.isScanning || !activeScanAbort) {
+    return { stopping: false, message: 'No scan currently running' };
+  }
+  runtimeStatus.cancelRequested = true;
+  runtimeStatus.currentStage = 'Cancelling active scan...';
+  activeScanAbort.abort(new Error('Scan cancelled by user'));
+  return { stopping: true, message: 'Stopping active scan...' };
+}
+
+export function stopDaemonScheduler(): void {
+  if (timerHandle) {
+    clearInterval(timerHandle);
+    timerHandle = null;
+  }
+  if (activeScanAbort) {
+    activeScanAbort.abort(new Error('Server shutting down'));
+  }
 }
 
 export function ensureMockIndexersSynced(): void {
@@ -181,14 +224,17 @@ export function mapRawReleasesToCandidates(
       hasFreeleechFlag(r.indexerFlags) ||
       Boolean(override?.defaultFreeleech);
 
-    const epCount =
+    const releaseEpCount =
       r.episodeNumbers && r.episodeNumbers.length > 0
         ? r.episodeNumbers.length
-        : item.episodeCount;
+        : undefined;
     const isFullSeason =
       Boolean(r.fullSeason) ||
       item.mediaType === 'season' ||
-      Boolean(epCount && epCount > 1);
+      Boolean(releaseEpCount && releaseEpCount > 1);
+    const epCount = isFullSeason
+      ? releaseEpCount || item.episodeCount || 1
+      : 1;
 
     const normalizedRuntime = normalizeRuntimeMinutes(item.runtimeMin, {
       fullSeason: isFullSeason,
@@ -224,16 +270,22 @@ export function mapRawReleasesToCandidates(
   });
 }
 
-export async function listWantedAcrossInstances(): Promise<WantedMediaItem[]> {
+export async function listWantedAcrossInstances(
+  signal?: AbortSignal,
+  onInstanceFetch?: (instanceName: string) => void
+): Promise<WantedMediaItem[]> {
   const cfg = getDaemonConfig();
   const realInstances = listInstances().filter((i) => i.enabled);
   const results: WantedMediaItem[] = [];
 
   for (const inst of realInstances) {
+    if (signal?.aborted) break;
+    onInstanceFetch?.(inst.name);
     try {
-      const items = await fetchArrWanted(inst, cfg.includeCutoffUnmet);
+      const items = await fetchArrWanted(inst, cfg.includeCutoffUnmet, signal);
       results.push(...items);
     } catch (err) {
+      if (signal?.aborted) break;
       console.error(
         `[Scorecarrd] Failed fetching wanted items from ${inst.name}:`,
         err instanceof Error ? err.message : err
@@ -241,7 +293,7 @@ export async function listWantedAcrossInstances(): Promise<WantedMediaItem[]> {
     }
   }
 
-  if (cfg.demoMode) {
+  if (cfg.demoMode && !signal?.aborted) {
     ensureMockIndexersSynced();
     results.push(
       ...MOCK_WANTED_ITEMS.filter(
@@ -255,7 +307,8 @@ export async function listWantedAcrossInstances(): Promise<WantedMediaItem[]> {
 
 export async function evaluateWantedItem(
   item: WantedMediaItem,
-  customWeights?: UtilityWeights
+  customWeights?: UtilityWeights,
+  signal?: AbortSignal
 ): Promise<{
   item: WantedMediaItem;
   results: EvaluationResult[];
@@ -272,18 +325,21 @@ export async function evaluateWantedItem(
   } else {
     const inst = getInstanceById(item.instanceId);
     if (!inst) throw new Error('Instance not found');
-    rawReleases = await fetchArrReleases(inst, {
-      mediaType: item.mediaType,
-      externalId: item.externalId,
-      seriesId: item.seriesId,
-      seasonNumber: item.seasonNumber,
-    });
+    rawReleases = await fetchArrReleases(
+      inst,
+      {
+        mediaType: item.mediaType,
+        externalId: item.externalId,
+        seriesId: item.seriesId,
+        seasonNumber: item.seasonNumber,
+      },
+      signal
+    );
   }
 
   const candidates = mapRawReleasesToCandidates(rawReleases, item);
   const targetTitle =
-    item.matchTitle ||
-    item.title.split(' — ')[0].trim();
+    item.matchTitle || item.title.split(' — ')[0].trim();
   const results = evaluateBatch(candidates, weights, {
     mediaType: item.mediaType,
     title: targetTitle,
@@ -334,7 +390,12 @@ export async function grabReleaseOnInstance(
     spaceSavedGb: number;
     isManual?: boolean;
   }
-): Promise<{ dryRun: boolean; grabbed: boolean; message: string; log?: DecisionLogRecord }> {
+): Promise<{
+  dryRun: boolean;
+  grabbed: boolean;
+  message: string;
+  log?: DecisionLogRecord;
+}> {
   const cfg = getDaemonConfig();
   let instanceName = 'Demo Instance';
 
@@ -359,6 +420,9 @@ export async function grabReleaseOnInstance(
 
   let log: DecisionLogRecord | undefined;
   if (context) {
+    if (!isDry) {
+      deleteDryRunLogsForItem(instanceId, context.externalId);
+    }
     log = insertDecisionLog({
       instanceId,
       instanceName,
@@ -390,6 +454,7 @@ export async function grabReleaseOnInstance(
 
 export async function runDaemonScan(reason: string = 'scheduled'): Promise<{
   skipped: boolean;
+  cancelled: boolean;
   evaluatedItems: number;
   decisionsLogged: number;
   message: string;
@@ -397,6 +462,7 @@ export async function runDaemonScan(reason: string = 'scheduled'): Promise<{
   if (runtimeStatus.isScanning) {
     return {
       skipped: true,
+      cancelled: false,
       evaluatedItems: 0,
       decisionsLogged: 0,
       message: 'Scan already in progress (concurrency lock active)',
@@ -407,25 +473,67 @@ export async function runDaemonScan(reason: string = 'scheduled'): Promise<{
   if (!cfg.enabled && reason === 'scheduled') {
     return {
       skipped: true,
+      cancelled: false,
       evaluatedItems: 0,
       decisionsLogged: 0,
       message: 'Daemon paused',
     };
   }
 
-  runtimeStatus.isScanning = true;
+  const abortController = new AbortController();
+  activeScanAbort = abortController;
   const started = Date.now();
+
+  runtimeStatus.isScanning = true;
+  runtimeStatus.cancelRequested = false;
+  runtimeStatus.scanStartedAt = new Date(started).toISOString();
+  runtimeStatus.scanMode = cfg.dryRun ? 'dry_run' : 'live';
+  runtimeStatus.currentStage = 'Fetching Wanted queues from *arr instances...';
+  runtimeStatus.currentInstance = null;
+  runtimeStatus.currentItemTitle = null;
+  runtimeStatus.processedItems = 0;
+  runtimeStatus.totalItems = 0;
+  runtimeStatus.grabbedCount = 0;
+  runtimeStatus.skippedCount = 0;
+  runtimeStatus.errorCount = 0;
+
   let evaluatedItems = 0;
   let decisionsLogged = 0;
 
   try {
     const weights = getWeights();
-    const wanted = await listWantedAcrossInstances();
+    const wanted = await listWantedAcrossInstances(
+      abortController.signal,
+      (instName) => {
+        runtimeStatus.currentInstance = instName;
+        runtimeStatus.currentStage = `Fetching Wanted queue from ${instName}...`;
+      }
+    );
 
-    for (const item of wanted) {
+    runtimeStatus.totalItems = wanted.length;
+
+    for (let idx = 0; idx < wanted.length; idx += 1) {
+      if (abortController.signal.aborted) break;
+
+      const item = wanted[idx];
+      runtimeStatus.currentInstance = item.instanceName;
+      runtimeStatus.currentItemTitle = item.title;
+      runtimeStatus.currentStage = `Querying indexers on ${item.instanceName} (${idx + 1}/${wanted.length})...`;
+
       evaluatedItems += 1;
+
       try {
-        const evalOut = await evaluateWantedItem(item, weights);
+        const evalOut = await evaluateWantedItem(
+          item,
+          weights,
+          abortController.signal
+        );
+        if (abortController.signal.aborted) break;
+
+        if (!cfg.dryRun) {
+          deleteDryRunLogsForItem(item.instanceId, String(item.externalId));
+        }
+
         if (evalOut.winner) {
           const prefix = cfg.dryRun ? '[DRY-RUN]' : '[LIVE GRAB]';
           console.log(
@@ -433,12 +541,14 @@ export async function runDaemonScan(reason: string = 'scheduled'): Promise<{
           );
 
           if (!cfg.dryRun && item.instanceId > 0 && evalOut.winner.candidate.guid) {
+            runtimeStatus.currentStage = `Sending grab to ${item.instanceName}...`;
             const inst = getInstanceById(item.instanceId);
             if (inst) {
               await grabArrRelease(
                 inst,
                 evalOut.winner.candidate.guid,
-                evalOut.winner.candidate.indexerId || 0
+                evalOut.winner.candidate.indexerId || 0,
+                abortController.signal
               );
             }
           }
@@ -461,8 +571,9 @@ export async function runDaemonScan(reason: string = 'scheduled'): Promise<{
             evaluatedCount: evalOut.results.length,
             candidates: evalOut.results,
           });
+          runtimeStatus.grabbedCount += 1;
           decisionsLogged += 1;
-        } else if (evalOut.results.length > 0) {
+        } else {
           insertDecisionLog({
             instanceId: item.instanceId,
             instanceName: item.instanceName,
@@ -478,35 +589,75 @@ export async function runDaemonScan(reason: string = 'scheduled'): Promise<{
             remuxSizeGb: evalOut.remuxSizeGb,
             spaceSavedGb: 0,
             evaluatedCount: evalOut.results.length,
+            errorMessage:
+              evalOut.results.length === 0
+                ? 'No releases returned by indexers'
+                : 'No candidate passed eligibility & minGrabScore floor',
             candidates: evalOut.results,
           });
+          runtimeStatus.skippedCount += 1;
           decisionsLogged += 1;
         }
       } catch (err) {
-        console.error(
-          `[Scorecarrd] Error evaluating ${item.title}:`,
-          err instanceof Error ? err.message : err
-        );
+        if (abortController.signal.aborted) break;
+        const msg = err instanceof Error ? err.message : String(err);
+        console.error(`[Scorecarrd] Error evaluating ${item.title}:`, msg);
+        if (!cfg.dryRun) {
+          deleteDryRunLogsForItem(item.instanceId, String(item.externalId));
+        }
+        insertDecisionLog({
+          instanceId: item.instanceId,
+          instanceName: item.instanceName,
+          mediaType: item.mediaType,
+          externalId: String(item.externalId),
+          title: item.title,
+          runtimeMin: item.runtimeMin,
+          action: 'error',
+          winnerTitle: null,
+          winnerIndexer: null,
+          winnerScore: null,
+          winnerSizeGb: null,
+          remuxSizeGb: null,
+          spaceSavedGb: 0,
+          evaluatedCount: 0,
+          errorMessage: msg,
+          candidates: [],
+        });
+        runtimeStatus.errorCount += 1;
+        decisionsLogged += 1;
+      } finally {
+        runtimeStatus.processedItems = idx + 1;
       }
     }
 
     const durationMs = Date.now() - started;
+    const cancelled = abortController.signal.aborted;
     runtimeStatus.lastScanAt = new Date().toISOString();
     runtimeStatus.lastScanDurationMs = durationMs;
     const modeLabel = cfg.dryRun ? 'Dry-Run' : 'Live Grab';
-    runtimeStatus.lastScanMessage =
-      evaluatedItems === 0
-        ? `${modeLabel} scan complete: no wanted items queued (connect an *arr instance or enable Demo Mode)`
-        : `${modeLabel} scan (${reason}) evaluated ${evaluatedItems} items and logged ${decisionsLogged} decisions in ${durationMs}ms`;
+
+    if (cancelled) {
+      runtimeStatus.lastScanMessage = `${modeLabel} scan stopped by user after ${runtimeStatus.processedItems}/${runtimeStatus.totalItems} items (${(durationMs / 1000).toFixed(1)}s)`;
+    } else if (runtimeStatus.totalItems === 0) {
+      runtimeStatus.lastScanMessage = `${modeLabel} scan complete: no wanted items queued (connect an *arr instance or enable Demo Mode)`;
+    } else {
+      runtimeStatus.lastScanMessage = `${modeLabel} scan (${reason}) processed ${runtimeStatus.processedItems}/${runtimeStatus.totalItems} items in ${(durationMs / 1000).toFixed(1)}s · ${runtimeStatus.grabbedCount} picked, ${runtimeStatus.skippedCount} skipped, ${runtimeStatus.errorCount} errors`;
+    }
 
     return {
       skipped: false,
+      cancelled,
       evaluatedItems,
       decisionsLogged,
       message: runtimeStatus.lastScanMessage,
     };
   } finally {
+    activeScanAbort = null;
     runtimeStatus.isScanning = false;
+    runtimeStatus.cancelRequested = false;
+    runtimeStatus.currentStage = null;
+    runtimeStatus.currentInstance = null;
+    runtimeStatus.currentItemTitle = null;
     scheduleNextTickLabel();
   }
 }

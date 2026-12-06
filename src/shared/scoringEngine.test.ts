@@ -312,4 +312,85 @@ test('identity matching rejects wrong movies, wrong years, wrong series, and wro
     { target: brTarget }
   );
   assert.equal(brWrong.eligible, false);
+
+  // Sonarr release omitting seriesId (undefined) still passes identity check when title/season/episode match
+  const sonarrNoSeriesId = evaluateRelease(
+    {
+      ...baseCandidate,
+      title: 'Andor.S01E10.One.Way.Out.1080p.DSNP.WEB-DL.x265-FLUX',
+      sizeGb: 2.2,
+      runtimeMin: 48,
+      arrSeriesId: undefined,
+      seasonNumber: 1,
+      episodeNumbers: [10],
+    },
+    DEFAULT_WEIGHTS,
+    { target: andorTarget }
+  );
+  assert.equal(sonarrNoSeriesId.eligible, true);
+  assert.equal(sonarrNoSeriesId.meetsGrabThreshold, true);
+
+  // Sonarr series titles with parenthetical year or region tag (e.g. "Archer (2009)", "The Office (US)")
+  const archerOk = evaluateRelease(
+    {
+      ...baseCandidate,
+      title: 'Archer.S14E01.1080p.WEB.H264-GRP',
+      sizeGb: 1.4,
+      runtimeMin: 24,
+      seasonNumber: 14,
+      episodeNumbers: [1],
+    },
+    DEFAULT_WEIGHTS,
+    {
+      target: {
+        mediaType: 'episode',
+        title: 'Archer (2009)',
+        seasonNumber: 14,
+        episodeNumber: 1,
+      },
+    }
+  );
+  assert.equal(archerOk.eligible, true);
+
+  const officeUsOk = evaluateRelease(
+    {
+      ...baseCandidate,
+      title: 'The.Office.US.S02E01.1080p.WEB-DL.x265-GRP',
+      sizeGb: 1.2,
+      runtimeMin: 22,
+      seasonNumber: 2,
+      episodeNumbers: [1],
+    },
+    DEFAULT_WEIGHTS,
+    {
+      target: {
+        mediaType: 'episode',
+        title: 'The Office (US)',
+        seasonNumber: 2,
+        episodeNumber: 1,
+      },
+    }
+  );
+  assert.equal(officeUsOk.eligible, true);
+
+  const officeUkWrong = evaluateRelease(
+    {
+      ...baseCandidate,
+      title: 'The.Office.UK.S02E01.1080p.WEB-DL.x265-GRP',
+      sizeGb: 1.2,
+      runtimeMin: 29,
+      seasonNumber: 2,
+      episodeNumbers: [1],
+    },
+    DEFAULT_WEIGHTS,
+    {
+      target: {
+        mediaType: 'episode',
+        title: 'The Office (US)',
+        seasonNumber: 2,
+        episodeNumber: 1,
+      },
+    }
+  );
+  assert.equal(officeUkWrong.eligible, false);
 });

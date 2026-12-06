@@ -69,8 +69,8 @@ export function Sidebar({
             <span className="font-display text-[15px] font-semibold tracking-tight text-[#e6e6e6] whitespace-nowrap">
               Scorecarrd
             </span>
-            <span className="font-mono text-[10px] text-[#888888] uppercase">
-              v2
+            <span className="font-mono text-[10px] text-[#888888]">
+              v0.1
             </span>
           </div>
           <button

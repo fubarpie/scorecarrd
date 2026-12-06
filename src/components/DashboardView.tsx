@@ -1,4 +1,4 @@
-import { Fragment, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import {
   ChevronDown,
   ChevronRight,
@@ -7,6 +7,8 @@ import {
   RefreshCw,
   ShieldAlert,
   ShieldCheck,
+  Square,
+  Trash2,
 } from 'lucide-react';
 import type {
   DaemonConfig,
@@ -21,6 +23,8 @@ interface DashboardViewProps {
   scanMessage: string | null;
   onUpdateDaemon: (patch: Partial<DaemonConfig>) => Promise<void>;
   onRunScan: () => Promise<void>;
+  onStopScan: () => Promise<void>;
+  onClearDecisions: (mode: 'all' | 'dry_run') => Promise<void>;
   onEnableDemoAndScan: () => Promise<void>;
   onNavigate: (tab: NavTab) => void;
 }
@@ -36,6 +40,8 @@ function formatActionLabel(action: DecisionLog['action']): {
       return { text: 'GRABBED', colorClass: 'text-[#27c24c]' };
     case 'manual_grab':
       return { text: 'MANUAL GRAB', colorClass: 'text-[#35c5f4]' };
+    case 'error':
+      return { text: 'ERROR', colorClass: 'text-[#f05050]' };
     default:
       return { text: 'SKIPPED', colorClass: 'text-[#8e8e8e]' };
   }
@@ -47,15 +53,38 @@ export function DashboardView({
   scanMessage,
   onUpdateDaemon,
   onRunScan,
+  onStopScan,
+  onClearDecisions,
   onEnableDemoAndScan,
   onNavigate,
 }: DashboardViewProps) {
   const [expandedIds, setExpandedIds] = useState<Record<number, boolean>>({});
+  const [elapsedSec, setElapsedSec] = useState(0);
   const { daemonConfig, runtime, stats, decisions, connectedCount } = data;
+  const isActiveScan = scanning || runtime.isScanning;
+
+  useEffect(() => {
+    if (!isActiveScan || !runtime.scanStartedAt) {
+      setElapsedSec(0);
+      return;
+    }
+    const startMs = new Date(runtime.scanStartedAt).getTime();
+    const update = () => {
+      setElapsedSec(Math.max(0, (Date.now() - startMs) / 1000));
+    };
+    update();
+    const id = setInterval(update, 250);
+    return () => clearInterval(id);
+  }, [isActiveScan, runtime.scanStartedAt]);
 
   const toggleExpanded = (id: number) => {
     setExpandedIds((prev) => ({ ...prev, [id]: !prev[id] }));
   };
+
+  const progressPct =
+    runtime.totalItems > 0
+      ? Math.min(100, Math.round((runtime.processedItems / runtime.totalItems) * 100))
+      : 0;
 
   return (
     <div className="space-y-4">
@@ -180,35 +209,103 @@ export function DashboardView({
               <span className="whitespace-nowrap">Cutoff Unmet</span>
             </label>
 
-            <button
-              type="button"
-              onClick={onRunScan}
-              disabled={scanning || runtime.isScanning}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[3px] text-xs font-semibold bg-[#27c24c] text-[#111111] hover:bg-[#34d45a] disabled:opacity-50 transition-colors whitespace-nowrap shrink-0"
-            >
-              <RefreshCw
-                className={`h-3.5 w-3.5 ${
-                  scanning || runtime.isScanning ? 'animate-spin' : ''
-                }`}
-                aria-hidden="true"
-              />
-              {scanning || runtime.isScanning ? 'Scanning...' : 'Scan Queues'}
-            </button>
+            {isActiveScan ? (
+              <button
+                type="button"
+                onClick={onStopScan}
+                disabled={runtime.cancelRequested}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[3px] text-xs font-semibold bg-[#f05050] text-white hover:bg-[#ff6666] disabled:opacity-60 transition-colors whitespace-nowrap shrink-0"
+              >
+                <Square className="h-3 w-3 fill-current" aria-hidden="true" />
+                {runtime.cancelRequested ? 'Stopping...' : 'Stop Scan'}
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={onRunScan}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[3px] text-xs font-semibold bg-[#27c24c] text-[#111111] hover:bg-[#34d45a] transition-colors whitespace-nowrap shrink-0"
+              >
+                <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                Scan Queues
+              </button>
+            )}
           </div>
         </div>
 
-        <div className="px-4 py-2 border-t border-[#323232] bg-[#191919] text-xs text-[#9e9e9e] flex flex-wrap items-center justify-between gap-2">
-          <span>
-            {scanMessage ||
-              runtime.lastScanMessage ||
-              'Polls Radarr & Sonarr Wanted/Missing queues and ranks verified torrent candidates via the v2 Utility Engine.'}
-          </span>
-          {runtime.lastScanAt && (
-            <span className="font-mono text-[11px] text-[#7c7c7c] whitespace-nowrap">
-              Last scan: {new Date(runtime.lastScanAt).toLocaleTimeString()}
+        {/* Live Active Scan Progress Panel */}
+        {isActiveScan ? (
+          <div
+            role="status"
+            aria-live="polite"
+            className="px-4 py-3 border-t border-[#323232] bg-[#181c1e] space-y-2"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="flex items-center gap-2 min-w-0">
+                <RefreshCw
+                  className="h-3.5 w-3.5 animate-spin text-[#35c5f4] shrink-0"
+                  aria-hidden="true"
+                />
+                <span className="font-medium text-[#f0f0f0] truncate">
+                  {runtime.currentStage || 'Starting queue scan...'}
+                </span>
+                {runtime.currentItemTitle && (
+                  <span className="font-mono text-[#35c5f4] truncate">
+                    {runtime.currentItemTitle}
+                  </span>
+                )}
+              </div>
+              <div className="font-mono tabular-nums text-[11px] text-[#cccccc] whitespace-nowrap shrink-0">
+                {runtime.totalItems > 0
+                  ? `${runtime.processedItems}/${runtime.totalItems} (${progressPct}%)`
+                  : 'Fetching queues'}
+                {' · '}
+                {elapsedSec.toFixed(1)}s
+              </div>
+            </div>
+
+            <div className="h-1.5 w-full bg-[#2a2a2a] rounded-[1px] overflow-hidden">
+              <div
+                className={`h-full transition-all duration-300 ${
+                  runtime.cancelRequested
+                    ? 'bg-[#f05050]'
+                    : runtime.totalItems === 0
+                      ? 'bg-[#35c5f4] animate-pulse'
+                      : 'bg-[#35c5f4]'
+                }`}
+                style={{
+                  width: runtime.totalItems > 0 ? `${Math.max(4, progressPct)}%` : '28%',
+                }}
+              />
+            </div>
+
+            <div className="flex flex-wrap items-center gap-4 text-[11px] font-mono text-[#9a9a9a]">
+              <span>
+                Mode:{' '}
+                <span className={runtime.scanMode === 'live' ? 'text-[#27c24c]' : 'text-[#ffc230]'}>
+                  {runtime.scanMode === 'live' ? 'LIVE GRAB' : 'DRY-RUN'}
+                </span>
+              </span>
+              <span>Picked/Grabbed: {runtime.grabbedCount}</span>
+              <span>Skipped: {runtime.skippedCount}</span>
+              <span className={runtime.errorCount > 0 ? 'text-[#f05050]' : ''}>
+                Errors: {runtime.errorCount}
+              </span>
+            </div>
+          </div>
+        ) : (
+          <div className="px-4 py-2 border-t border-[#323232] bg-[#191919] text-xs text-[#9e9e9e] flex flex-wrap items-center justify-between gap-2">
+            <span>
+              {scanMessage ||
+                runtime.lastScanMessage ||
+                'Polls Radarr & Sonarr Wanted/Missing queues and ranks verified torrent candidates via the Utility Engine.'}
             </span>
-          )}
-        </div>
+            {runtime.lastScanAt && (
+              <span className="font-mono text-[11px] text-[#7c7c7c] whitespace-nowrap">
+                Last scan: {new Date(runtime.lastScanAt).toLocaleTimeString()}
+              </span>
+            )}
+          </div>
+        )}
       </section>
 
       {/* Edge-to-Edge Tabular Telemetry Strip */}
@@ -274,7 +371,7 @@ export function DashboardView({
         aria-label="Recent decision feed"
         className="rounded-[3px] bg-[#202020] border border-[#323232] overflow-hidden"
       >
-        <div className="px-4 py-2.5 bg-[#262626] border-b border-[#323232] flex items-center justify-between gap-4">
+        <div className="px-4 py-2.5 bg-[#262626] border-b border-[#323232] flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <h2 className="font-display text-sm font-semibold text-[#f0f0f0]">
               Release Decision Log
@@ -284,9 +381,28 @@ export function DashboardView({
             </span>
           </div>
           {decisions.length > 0 && (
-            <span className="text-xs font-mono tabular-nums text-[#9a9a9a]">
-              {decisions.length} records
-            </span>
+            <div className="flex items-center gap-2 shrink-0">
+              <span className="text-xs font-mono tabular-nums text-[#9a9a9a] mr-1">
+                {decisions.length} records
+              </span>
+              {decisions.some((d) => d.action === 'dry_run_pick') && (
+                <button
+                  type="button"
+                  onClick={() => onClearDecisions('dry_run')}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[2px] border border-[#3d3d3d] bg-[#1a1a1a] text-[11px] text-[#ffc230] hover:bg-[#2c2c2c] whitespace-nowrap"
+                >
+                  Clear Dry-Run
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => onClearDecisions('all')}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[2px] border border-[#3d3d3d] bg-[#1a1a1a] text-[11px] text-[#cccccc] hover:bg-[#2c2c2c] whitespace-nowrap"
+              >
+                <Trash2 className="h-3 w-3" aria-hidden="true" />
+                Clear Log
+              </button>
+            </div>
           )}
         </div>
 
@@ -304,7 +420,7 @@ export function DashboardView({
               <button
                 type="button"
                 onClick={onEnableDemoAndScan}
-                disabled={scanning}
+                disabled={isActiveScan}
                 className="px-3.5 py-1.5 rounded-[3px] text-xs font-semibold bg-[#35c5f4] text-[#111111] hover:bg-[#5cd0f7] transition-colors whitespace-nowrap"
               >
                 Enable Demo *arr Mode & Run Dry-Run Scan
@@ -342,16 +458,15 @@ export function DashboardView({
 
                   return (
                     <Fragment key={decision.id}>
-                      <tr
-                        className="hover:bg-[#262626] transition-colors"
-                      >
+                      <tr className="hover:bg-[#262626] transition-colors">
                         <td className="py-2.5 px-3">
                           <button
                             type="button"
                             aria-expanded={isExpanded}
                             aria-label={`Toggle candidate matrix for ${decision.title}`}
                             onClick={() => toggleExpanded(decision.id)}
-                            className="p-1 rounded-[2px] text-[#9a9a9a] hover:text-[#ffffff] hover:bg-[#323232]"
+                            disabled={decision.candidates.length === 0}
+                            className="p-1 rounded-[2px] text-[#9a9a9a] hover:text-[#ffffff] hover:bg-[#323232] disabled:opacity-30"
                           >
                             {isExpanded ? (
                               <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
@@ -389,6 +504,16 @@ export function DashboardView({
                             <div className="font-mono text-[11px] text-[#d8d8d8] truncate">
                               {decision.winnerTitle}
                             </div>
+                          ) : decision.errorMessage ? (
+                            <span
+                              className={`text-[11px] whitespace-normal break-words ${
+                                decision.action === 'error'
+                                  ? 'text-[#f05050]'
+                                  : 'text-[#9a9a9a]'
+                              }`}
+                            >
+                              {decision.errorMessage}
+                            </span>
                           ) : (
                             <span className="text-[11px] text-[#888888]">
                               No candidate cleared gates & min score
@@ -429,7 +554,7 @@ export function DashboardView({
                       </tr>
 
                       {isExpanded && decision.candidates.length > 0 && (
-                        <tr key={`${decision.id}-details`} className="bg-[#161616]">
+                        <tr className="bg-[#161616]">
                           <td colSpan={9} className="p-3 border-t border-[#2c2c2c]">
                             <div className="overflow-x-auto border border-[#2f2f2f] rounded-[2px] bg-[#1a1a1a]">
                               <table className="w-full text-left text-[11px]">

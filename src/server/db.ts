@@ -68,7 +68,7 @@ export interface DecisionLogRecord {
   externalId: string;
   title: string;
   runtimeMin: number;
-  action: 'dry_run_pick' | 'grabbed' | 'manual_grab' | 'skipped';
+  action: 'dry_run_pick' | 'grabbed' | 'manual_grab' | 'skipped' | 'error';
   winnerTitle: string | null;
   winnerIndexer: string | null;
   winnerScore: number | null;
@@ -76,8 +76,33 @@ export interface DecisionLogRecord {
   remuxSizeGb: number | null;
   spaceSavedGb: number;
   evaluatedCount: number;
+  errorMessage?: string | null;
   candidates: EvaluationResult[];
   createdAt: string;
+}
+
+export interface ConfigBackupPayload {
+  schemaVersion: number;
+  exportedAt: string;
+  weights: UtilityWeights;
+  daemonConfig: DaemonConfig;
+  instances: Array<{
+    type: ArrType;
+    name: string;
+    baseUrl: string;
+    apiKey: string;
+    enabled: boolean;
+    indexerOverrides?: Array<{
+      indexerId: number;
+      name: string;
+      protocol: string;
+      isPrivate: boolean;
+      defaultFreeleech: boolean;
+      enableRss: boolean;
+      enableAutomaticSearch: boolean;
+      enableInteractiveSearch: boolean;
+    }>;
+  }>;
 }
 
 export const DEFAULT_DAEMON_CONFIG: DaemonConfig = {
@@ -88,12 +113,25 @@ export const DEFAULT_DAEMON_CONFIG: DaemonConfig = {
   demoMode: false,
 };
 
-const configDir = path.resolve(process.env.CONFIG_DIR || './data');
+export const configDir = path.resolve(process.env.CONFIG_DIR || './data');
 fs.mkdirSync(configDir, { recursive: true });
-const dbPath = path.join(configDir, 'scorecarrd.db');
+export const dbPath = path.join(configDir, 'scorecarrd.db');
+const backupFilePath = path.join(configDir, 'scorecarrd.config.json');
+
+// Migrate legacy ./data/scorecarrd.db if CONFIG_DIR points elsewhere and target DB does not exist yet
+const legacyDbPath = path.resolve('./data/scorecarrd.db');
+if (!fs.existsSync(dbPath) && legacyDbPath !== dbPath && fs.existsSync(legacyDbPath)) {
+  try {
+    fs.copyFileSync(legacyDbPath, dbPath);
+    console.log(`[Scorecarrd] Migrated existing database from ${legacyDbPath} to ${dbPath}`);
+  } catch (err) {
+    console.warn('[Scorecarrd] Legacy DB migration skipped:', err instanceof Error ? err.message : err);
+  }
+}
 
 export const db = new Database(dbPath);
 db.pragma('journal_mode = WAL');
+db.pragma('synchronous = NORMAL');
 db.pragma('foreign_keys = ON');
 
 db.exec(`
@@ -147,13 +185,44 @@ db.exec(`
     remux_size_gb REAL,
     space_saved_gb REAL NOT NULL DEFAULT 0,
     evaluated_count INTEGER NOT NULL DEFAULT 0,
+    error_message TEXT,
     candidates_json TEXT NOT NULL,
     created_at TEXT NOT NULL
   );
 `);
 
+// Schema migration for existing DBs missing error_message
+const logColumns = db.prepare('PRAGMA table_info(decision_logs)').all() as Array<{ name: string }>;
+if (!logColumns.some((c) => c.name === 'error_message')) {
+  db.exec('ALTER TABLE decision_logs ADD COLUMN error_message TEXT');
+}
+
 function nowIso(): string {
   return new Date().toISOString();
+}
+
+function flushWalAndWriteBackup(): void {
+  try {
+    db.pragma('wal_checkpoint(PASSIVE)');
+    const payload = exportBackupSnapshot();
+    fs.writeFileSync(backupFilePath, JSON.stringify(payload, null, 2), {
+      mode: 0o600,
+    });
+  } catch (err) {
+    console.warn(
+      '[Scorecarrd] Failed flushing WAL / writing backup snapshot:',
+      err instanceof Error ? err.message : err
+    );
+  }
+}
+
+export function closeDatabaseCleanly(): void {
+  try {
+    db.pragma('wal_checkpoint(TRUNCATE)');
+    db.close();
+  } catch {
+    // already closed
+  }
 }
 
 export function getWeights(): UtilityWeights {
@@ -178,6 +247,7 @@ export function saveWeights(weights: UtilityWeights): UtilityWeights {
      VALUES (?, ?, ?)
      ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json, updated_at = excluded.updated_at`
   ).run('weights', JSON.stringify(merged), nowIso());
+  flushWalAndWriteBackup();
   return merged;
 }
 
@@ -229,6 +299,7 @@ export function saveDaemonConfig(
      VALUES (?, ?, ?)
      ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json, updated_at = excluded.updated_at`
   ).run('daemon_config', JSON.stringify(merged), nowIso());
+  flushWalAndWriteBackup();
   return merged;
 }
 
@@ -303,7 +374,9 @@ export function createInstance(input: {
       input.lastStatus ?? null,
       now
     );
-  return getInstanceById(Number(res.lastInsertRowid))!;
+  const created = getInstanceById(Number(res.lastInsertRowid))!;
+  flushWalAndWriteBackup();
+  return created;
 }
 
 export function updateInstance(
@@ -342,12 +415,17 @@ export function updateInstance(
     input.lastStatus !== undefined ? input.lastStatus : existing.lastStatus,
     id
   );
-  return getInstanceById(id);
+  const updated = getInstanceById(id);
+  flushWalAndWriteBackup();
+  return updated;
 }
 
 export function deleteInstance(id: number): boolean {
   db.prepare('DELETE FROM indexer_overrides WHERE instance_id = ?').run(id);
   const res = db.prepare('DELETE FROM instances WHERE id = ?').run(id);
+  if (res.changes > 0) {
+    flushWalAndWriteBackup();
+  }
   return res.changes > 0;
 }
 
@@ -445,6 +523,7 @@ export function updateIndexerOverride(
   db.prepare(
     'UPDATE indexer_overrides SET is_private = ?, default_freeleech = ?, updated_at = ? WHERE id = ?'
   ).run(nextPrivate ? 1 : 0, nextFreeleech ? 1 : 0, nowIso(), id);
+  flushWalAndWriteBackup();
   return true;
 }
 
@@ -476,6 +555,26 @@ export function getIndexerOverrideMap(instanceId: number): Map<
   return map;
 }
 
+export function deleteDryRunLogsForItem(
+  instanceId: number,
+  externalId: string
+): void {
+  db.prepare(
+    `DELETE FROM decision_logs
+     WHERE instance_id = ? AND external_id = ? AND action = 'dry_run_pick'`
+  ).run(instanceId, externalId);
+}
+
+export function clearDecisionLogs(mode: 'all' | 'dry_run' = 'all'): number {
+  const res =
+    mode === 'dry_run'
+      ? db
+          .prepare(`DELETE FROM decision_logs WHERE action = 'dry_run_pick'`)
+          .run()
+      : db.prepare('DELETE FROM decision_logs').run();
+  return res.changes;
+}
+
 export function insertDecisionLog(entry: {
   instanceId: number;
   instanceName: string;
@@ -483,7 +582,7 @@ export function insertDecisionLog(entry: {
   externalId: string;
   title: string;
   runtimeMin: number;
-  action: 'dry_run_pick' | 'grabbed' | 'manual_grab' | 'skipped';
+  action: 'dry_run_pick' | 'grabbed' | 'manual_grab' | 'skipped' | 'error';
   winnerTitle: string | null;
   winnerIndexer: string | null;
   winnerScore: number | null;
@@ -491,6 +590,7 @@ export function insertDecisionLog(entry: {
   remuxSizeGb: number | null;
   spaceSavedGb: number;
   evaluatedCount: number;
+  errorMessage?: string | null;
   candidates: EvaluationResult[];
 }): DecisionLogRecord {
   const now = nowIso();
@@ -499,8 +599,8 @@ export function insertDecisionLog(entry: {
       `INSERT INTO decision_logs (
         instance_id, instance_name, media_type, external_id, title, runtime_min,
         action, winner_title, winner_indexer, winner_score, winner_size_gb,
-        remux_size_gb, space_saved_gb, evaluated_count, candidates_json, created_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        remux_size_gb, space_saved_gb, evaluated_count, error_message, candidates_json, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     )
     .run(
       entry.instanceId,
@@ -517,6 +617,7 @@ export function insertDecisionLog(entry: {
       entry.remuxSizeGb,
       entry.spaceSavedGb,
       entry.evaluatedCount,
+      entry.errorMessage ?? null,
       JSON.stringify(entry.candidates.slice(0, 12)),
       now
     );
@@ -528,7 +629,7 @@ export function insertDecisionLog(entry: {
   };
 }
 
-export function listDecisionLogs(limit = 30): DecisionLogRecord[] {
+export function listDecisionLogs(limit = 100): DecisionLogRecord[] {
   const rows = db
     .prepare('SELECT * FROM decision_logs ORDER BY id DESC LIMIT ?')
     .all(limit) as Record<string, unknown>[];
@@ -555,6 +656,7 @@ export function listDecisionLogs(limit = 30): DecisionLogRecord[] {
       remuxSizeGb: r.remux_size_gb !== null ? Number(r.remux_size_gb) : null,
       spaceSavedGb: Number(r.space_saved_gb || 0),
       evaluatedCount: Number(r.evaluated_count || 0),
+      errorMessage: r.error_message ? String(r.error_message) : null,
       candidates,
       createdAt: String(r.created_at),
     };
@@ -584,4 +686,163 @@ export function getDecisionStats(): {
     totalPicks: Number(row.total_picks || 0),
     totalSpaceSavedGb: Number(Number(row.total_space_saved || 0).toFixed(2)),
   };
+}
+
+export function exportBackupSnapshot(): ConfigBackupPayload {
+  const weightsRow = db
+    .prepare('SELECT value_json FROM settings WHERE key = ?')
+    .get('weights') as { value_json: string } | undefined;
+  const daemonRow = db
+    .prepare('SELECT value_json FROM settings WHERE key = ?')
+    .get('daemon_config') as { value_json: string } | undefined;
+
+  const weights = weightsRow
+    ? { ...DEFAULT_WEIGHTS, ...JSON.parse(weightsRow.value_json) }
+    : { ...DEFAULT_WEIGHTS };
+  const daemonConfig = daemonRow
+    ? { ...DEFAULT_DAEMON_CONFIG, ...JSON.parse(daemonRow.value_json) }
+    : { ...DEFAULT_DAEMON_CONFIG };
+
+  const allInstances = listInstances();
+  return {
+    schemaVersion: 1,
+    exportedAt: nowIso(),
+    weights,
+    daemonConfig,
+    instances: allInstances.map((inst) => ({
+      type: inst.type,
+      name: inst.name,
+      baseUrl: inst.baseUrl,
+      apiKey: inst.apiKey,
+      enabled: inst.enabled,
+      indexerOverrides: listIndexersForInstance(
+        inst.id,
+        inst.name,
+        inst.type
+      ).map((idx) => ({
+        indexerId: idx.indexerId,
+        name: idx.name,
+        protocol: idx.protocol,
+        isPrivate: idx.isPrivate,
+        defaultFreeleech: idx.defaultFreeleech,
+        enableRss: idx.enableRss,
+        enableAutomaticSearch: idx.enableAutomaticSearch,
+        enableInteractiveSearch: idx.enableInteractiveSearch,
+      })),
+    })),
+  };
+}
+
+export function importBackupSnapshot(payload: Partial<ConfigBackupPayload>): {
+  restoredInstances: number;
+} {
+  if (payload.weights) {
+    const merged = { ...DEFAULT_WEIGHTS, ...payload.weights };
+    db.prepare(
+      `INSERT INTO settings (key, value_json, updated_at)
+       VALUES (?, ?, ?)
+       ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json, updated_at = excluded.updated_at`
+    ).run('weights', JSON.stringify(merged), nowIso());
+  }
+
+  if (payload.daemonConfig) {
+    const merged = { ...DEFAULT_DAEMON_CONFIG, ...payload.daemonConfig };
+    db.prepare(
+      `INSERT INTO settings (key, value_json, updated_at)
+       VALUES (?, ?, ?)
+       ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json, updated_at = excluded.updated_at`
+    ).run('daemon_config', JSON.stringify(merged), nowIso());
+  }
+
+  let restoredInstances = 0;
+  if (Array.isArray(payload.instances)) {
+    const existing = listInstances();
+    for (const item of payload.instances) {
+      if (
+        (item.type !== 'radarr' && item.type !== 'sonarr') ||
+        !item.name ||
+        !item.baseUrl ||
+        !item.apiKey
+      ) {
+        continue;
+      }
+      const cleanUrl = String(item.baseUrl).trim().replace(/\/+$/, '');
+      const match = existing.find(
+        (e) => e.type === item.type && e.baseUrl.toLowerCase() === cleanUrl.toLowerCase()
+      );
+      let targetInstanceId: number;
+      if (match) {
+        db.prepare(
+          'UPDATE instances SET name = ?, api_key = ?, enabled = ? WHERE id = ?'
+        ).run(item.name, item.apiKey, item.enabled !== false ? 1 : 0, match.id);
+        targetInstanceId = match.id;
+      } else {
+        const now = nowIso();
+        const ins = db
+          .prepare(
+            `INSERT INTO instances (type, name, base_url, api_key, enabled, last_status, created_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?)`
+          )
+          .run(
+            item.type,
+            item.name,
+            cleanUrl,
+            item.apiKey,
+            item.enabled !== false ? 1 : 0,
+            'restored',
+            now
+          );
+        targetInstanceId = Number(ins.lastInsertRowid);
+        restoredInstances += 1;
+      }
+
+      if (Array.isArray(item.indexerOverrides)) {
+        for (const ov of item.indexerOverrides) {
+          db.prepare(
+            `INSERT INTO indexer_overrides (
+               instance_id, indexer_id, name, protocol, is_private, default_freeleech,
+               enable_rss, enable_automatic_search, enable_interactive_search, updated_at
+             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+             ON CONFLICT(instance_id, indexer_id) DO UPDATE SET
+               is_private = excluded.is_private,
+               default_freeleech = excluded.default_freeleech,
+               updated_at = excluded.updated_at`
+          ).run(
+            targetInstanceId,
+            Number(ov.indexerId),
+            String(ov.name || `Indexer ${ov.indexerId}`),
+            String(ov.protocol || 'torrent'),
+            ov.isPrivate ? 1 : 0,
+            ov.defaultFreeleech ? 1 : 0,
+            ov.enableRss ? 1 : 0,
+            ov.enableAutomaticSearch ? 1 : 0,
+            ov.enableInteractiveSearch !== false ? 1 : 0,
+            nowIso()
+          );
+        }
+      }
+    }
+  }
+
+  flushWalAndWriteBackup();
+  return { restoredInstances };
+}
+
+// Auto-restore from backup JSON if instances table is empty on boot (survives DB file loss during container rebuilds)
+if (listInstances().length === 0 && fs.existsSync(backupFilePath)) {
+  try {
+    const raw = fs.readFileSync(backupFilePath, 'utf-8');
+    const parsed = JSON.parse(raw) as ConfigBackupPayload;
+    if (Array.isArray(parsed.instances) && parsed.instances.length > 0) {
+      const result = importBackupSnapshot(parsed);
+      console.log(
+        `[Scorecarrd] Auto-restored ${result.restoredInstances} instance(s) from ${backupFilePath}`
+      );
+    }
+  } catch (err) {
+    console.warn(
+      '[Scorecarrd] Auto-restore from backup JSON failed:',
+      err instanceof Error ? err.message : err
+    );
+  }
 }

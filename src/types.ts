@@ -44,6 +44,17 @@ export interface DaemonConfig {
 
 export interface DaemonRuntimeStatus {
   isScanning: boolean;
+  cancelRequested: boolean;
+  scanStartedAt: string | null;
+  scanMode: 'dry_run' | 'live' | null;
+  currentStage: string | null;
+  currentInstance: string | null;
+  currentItemTitle: string | null;
+  processedItems: number;
+  totalItems: number;
+  grabbedCount: number;
+  skippedCount: number;
+  errorCount: number;
   lastScanAt: string | null;
   lastScanDurationMs: number | null;
   lastScanMessage: string | null;
@@ -58,7 +69,7 @@ export interface DecisionLog {
   externalId: string;
   title: string;
   runtimeMin: number;
-  action: 'dry_run_pick' | 'grabbed' | 'manual_grab' | 'skipped';
+  action: 'dry_run_pick' | 'grabbed' | 'manual_grab' | 'skipped' | 'error';
   winnerTitle: string | null;
   winnerIndexer: string | null;
   winnerScore: number | null;
@@ -66,11 +77,14 @@ export interface DecisionLog {
   remuxSizeGb: number | null;
   spaceSavedGb: number;
   evaluatedCount: number;
+  errorMessage?: string | null;
   candidates: EvaluationResult[];
   createdAt: string;
 }
 
 export interface DashboardPayload {
+  version: string;
+  configDir: string;
   daemonConfig: DaemonConfig;
   runtime: DaemonRuntimeStatus;
   connectedCount: number;

@@ -49,7 +49,7 @@ export const UTILITY_PRESETS: WeightPreset[] = [
     id: 'balanced-private-compact',
     name: 'Balanced Private + Compact',
     description:
-      'Default v2 curve favoring private swarm velocity, freeleech economy, and ~3.6 GB/hr transparent encodes.',
+      'Default curve favoring private swarm velocity, freeleech economy, and ~3.6 GB/hr transparent encodes.',
     weights: { ...DEFAULT_WEIGHTS },
   },
   {
@@ -307,29 +307,21 @@ export function checkIdentityMatch(
   if (
     target.mediaType === 'movie' &&
     target.externalId &&
-    candidate.arrMovieId !== undefined
+    typeof candidate.arrMovieId === 'number' &&
+    candidate.arrMovieId > 0 &&
+    candidate.arrMovieId !== target.externalId
   ) {
-    if (
-      candidate.arrMovieId === null ||
-      candidate.arrMovieId === 0 ||
-      candidate.arrMovieId !== target.externalId
-    ) {
-      return `Rejected: release mapped to wrong or unknown movie (#${candidate.arrMovieId ?? 'none'})`;
-    }
+    return `Rejected: release mapped to wrong movie (#${candidate.arrMovieId})`;
   }
 
   if (
     (target.mediaType === 'episode' || target.mediaType === 'season') &&
     target.seriesId &&
-    candidate.arrSeriesId !== undefined
+    typeof candidate.arrSeriesId === 'number' &&
+    candidate.arrSeriesId > 0 &&
+    candidate.arrSeriesId !== target.seriesId
   ) {
-    if (
-      candidate.arrSeriesId === null ||
-      candidate.arrSeriesId === 0 ||
-      candidate.arrSeriesId !== target.seriesId
-    ) {
-      return `Rejected: release mapped to wrong or unknown series (#${candidate.arrSeriesId ?? 'none'})`;
-    }
+    return `Rejected: release mapped to wrong series (#${candidate.arrSeriesId})`;
   }
 
   if (
@@ -343,7 +335,15 @@ export function checkIdentityMatch(
     return `Rejected: episode mismatch (got E${candidate.episodeNumbers.join(',')}, expected E${target.episodeNumber})`;
   }
 
-  const targetTokens = normalizeTokens(target.title);
+  const explicitCountryMatch = target.title.match(/\((US|UK|AU|CA|NZ)\)\s*$/i);
+  const expectedCountry = explicitCountryMatch
+    ? explicitCountryMatch[1].toLowerCase()
+    : null;
+  const cleanedTargetTitle = target.title
+    .replace(/\s*\((?:19\d\d|20\d\d|US|UK|AU|CA|NZ)\)\s*$/gi, '')
+    .trim();
+
+  const targetTokens = normalizeTokens(cleanedTargetTitle || target.title);
   if (targetTokens.length > 0) {
     const headerTokens = extractReleaseHeaderTokens(
       candidate.title,
@@ -351,6 +351,15 @@ export function checkIdentityMatch(
     );
     const canonHeader = headerTokens.map(canonicalToken);
     const canonTarget = targetTokens.map(canonicalToken);
+
+    if (expectedCountry) {
+      const releaseCountry = canonHeader.find((t) =>
+        COUNTRY_OR_TAG_NOISE.has(t)
+      );
+      if (releaseCountry && releaseCountry !== expectedCountry) {
+        return `Rejected: region mismatch (got ${releaseCountry.toUpperCase()}, expected ${expectedCountry.toUpperCase()})`;
+      }
+    }
 
     // Strip leading article if missing in release (e.g. "The Matrix" -> "Matrix")
     const matchTarget =

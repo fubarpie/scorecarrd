@@ -1,6 +1,6 @@
 # Scorecarrd
 
-**Scorecarrd** is a self-hosted Radarr (v3) and Sonarr (v4) companion web application and background release-selection daemon. It replaces rigid waterfall tie-breakers and hard MB/min cutoffs with a continuous multi-variable **v2 Utility Engine** persisted in SQLite.
+**Scorecarrd** is a self-hosted Radarr (v3) and Sonarr (v4) companion web application and background release-selection daemon. It replaces rigid waterfall tie-breakers and hard MB/min cutoffs with a continuous multi-variable **Utility Engine** persisted in SQLite.
 
 ## Why Scorecarrd?
 
