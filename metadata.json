@@ -1,0 +1,6 @@
+{
+  "name": "Scorecarrd",
+  "description": "Self-hosted Radarr & Sonarr release-selection companion and continuous multi-variable utility engine.",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}
