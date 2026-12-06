@@ -11,23 +11,11 @@ import { Sidebar } from './components/Sidebar';
 import { TunerView } from './components/TunerView';
 import type { DaemonConfig, DashboardPayload, NavTab } from './types';
 
-const TAB_TITLES: Record<NavTab, { title: string; subtitle: string }> = {
-  dashboard: {
-    title: 'Dashboard & Daemon Control',
-    subtitle: 'Monitor background release selection, dry-run safety, and storage savings.',
-  },
-  tuner: {
-    title: 'Utility Tuner & Sandbox Arena',
-    subtitle: 'Shape swarm saturation and bitrate curves with live mathematical scoring.',
-  },
-  search: {
-    title: 'Interactive *arr Search',
-    subtitle: 'Inspect candidate breakdowns alongside native Custom Format scores and grab directly.',
-  },
-  connections: {
-    title: 'Connections & Indexers',
-    subtitle: 'Configure Radarr/Sonarr instances, Private/Public tracker tiers, and webhooks.',
-  },
+const TAB_TITLES: Record<NavTab, string> = {
+  dashboard: 'Activity & Release Queue',
+  tuner: 'Utility Profiles & Sandbox',
+  search: 'Interactive Search',
+  connections: 'Settings · Connections & Indexers',
 };
 
 export default function App() {
@@ -140,7 +128,6 @@ export default function App() {
 
   const unsavedWeights =
     JSON.stringify(savedWeights) !== JSON.stringify(draftWeights);
-  const currentHeader = TAB_TITLES[activeTab];
 
   const daemonConfig = dashboard?.daemonConfig ?? {
     enabled: true,
@@ -151,7 +138,7 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 flex">
+    <div className="min-h-screen bg-[#171717] text-[#e6e6e6] flex">
       <Sidebar
         activeTab={activeTab}
         onSelectTab={setActiveTab}
@@ -163,42 +150,42 @@ export default function App() {
       />
 
       <div className="flex-1 flex flex-col min-w-0">
-        {/* Top Bar Contract */}
-        <header className="h-16 px-4 sm:px-6 border-b border-slate-800 bg-slate-950/90 flex items-center justify-between gap-8 shrink-0">
+        {/* Flat Servarr Top Toolbar */}
+        <header className="h-14 px-4 sm:px-6 border-b border-[#323232] bg-[#262626] flex items-center justify-between gap-6 shrink-0">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
               aria-label="Open navigation menu"
-              className="lg:hidden p-2 rounded-lg text-slate-300 hover:bg-slate-800"
+              className="lg:hidden p-1.5 rounded-[3px] text-[#cccccc] hover:bg-[#323232]"
             >
               <Menu className="h-5 w-5" />
             </button>
-            <div className="min-w-0">
-              <h1 className="font-display text-base sm:text-lg font-semibold text-slate-100 truncate">
-                {currentHeader.title}
-              </h1>
-            </div>
+            <h1 className="font-display text-[15px] font-semibold text-[#f0f0f0] truncate">
+              {TAB_TITLES[activeTab]}
+            </h1>
           </div>
 
-          <div className="hidden md:flex items-center gap-2 text-xs text-slate-400 whitespace-nowrap">
-            <span>Scorecarrd v2 Utility Engine</span>
-            <span aria-hidden="true">·</span>
+          <div className="hidden md:flex items-center gap-3 text-xs text-[#a0a0a0] whitespace-nowrap">
+            <span>Utility Engine v2</span>
+            <span className="text-[#4a4a4a]" aria-hidden="true">
+              |
+            </span>
             <span
-              className={
-                daemonConfig.dryRun ? 'text-amber-300' : 'text-emerald-300'
-              }
+              className={`font-mono ${
+                daemonConfig.dryRun ? 'text-[#ffc230]' : 'text-[#27c24c]'
+              }`}
             >
               {daemonConfig.dryRun ? 'Dry-Run Safe' : 'Live Grab'}
             </span>
           </div>
 
-          <div className="flex items-center gap-3 shrink-0">
+          <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={handleRunScan}
               disabled={scanning || !dashboard}
-              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold bg-emerald-500 text-slate-950 hover:bg-emerald-400 disabled:opacity-50 transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[3px] text-xs font-semibold bg-[#35c5f4] text-[#111111] hover:bg-[#5cd0f7] disabled:opacity-50 transition-colors whitespace-nowrap shrink-0"
             >
               <RefreshCw
                 className={`h-3.5 w-3.5 ${scanning ? 'animate-spin' : ''}`}
@@ -209,20 +196,20 @@ export default function App() {
           </div>
         </header>
 
-        <main className="flex-1 p-4 sm:p-6 max-w-[1440px] w-full mx-auto">
+        <main className="flex-1 p-4 sm:p-5 max-w-[1440px] w-full mx-auto">
           {loadError ? (
-            <div className="rounded-xl bg-rose-500/10 border border-rose-500/30 p-5 text-sm text-rose-200 flex items-center justify-between gap-4">
+            <div className="rounded-[3px] bg-[#2a1a1a] border border-[#703030] px-4 py-3 text-xs text-[#f4b0b0] flex items-center justify-between gap-4">
               <span>{loadError}</span>
               <button
                 type="button"
                 onClick={() => void fetchAllState()}
-                className="px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-slate-100 hover:bg-slate-800"
+                className="px-3 py-1.5 rounded-[3px] bg-[#262626] border border-[#3d3d3d] text-xs text-[#e6e6e6] hover:bg-[#323232]"
               >
                 Retry
               </button>
             </div>
           ) : !dashboard ? (
-            <div className="rounded-xl bg-slate-900 border border-slate-800 p-10 text-center text-sm text-slate-400">
+            <div className="rounded-[3px] bg-[#202020] border border-[#323232] p-8 text-center text-xs text-[#a0a0a0]">
               Initializing Scorecarrd SQLite store and Utility Engine...
             </div>
           ) : (

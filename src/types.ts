@@ -92,7 +92,9 @@ export interface WantedMediaItem {
   externalId: number;
   seriesId?: number;
   seasonNumber?: number;
+  episodeNumber?: number;
   episodeCount?: number;
+  matchTitle: string;
   title: string;
   subtitle: string;
   year: number;

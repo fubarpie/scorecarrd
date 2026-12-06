@@ -213,6 +213,13 @@ export function mapRawReleasesToCandidates(
       customFormatScore: r.customFormatScore ?? 0,
       fullSeason: isFullSeason,
       episodeCount: epCount,
+      seasonNumber: r.seasonNumber,
+      episodeNumbers: r.episodeNumbers,
+      arrRejected: r.rejected,
+      arrRejections: r.rejections,
+      arrMovieId: r.movieId,
+      arrSeriesId: r.seriesId,
+      arrMappedTitle: r.mappedTitle,
     };
   });
 }
@@ -274,13 +281,28 @@ export async function evaluateWantedItem(
   }
 
   const candidates = mapRawReleasesToCandidates(rawReleases, item);
-  const results = evaluateBatch(candidates, weights);
+  const targetTitle =
+    item.matchTitle ||
+    item.title.split(' — ')[0].trim();
+  const results = evaluateBatch(candidates, weights, {
+    mediaType: item.mediaType,
+    title: targetTitle,
+    year: item.year || undefined,
+    externalId: item.externalId,
+    seriesId: item.seriesId,
+    seasonNumber: item.seasonNumber,
+    episodeNumber: item.episodeNumber,
+  });
   const winner =
     results.find((r) => r.eligible && r.meetsGrabThreshold) ?? null;
 
-  const highestCfTorrent = [...candidates]
-    .filter((c) => c.protocol === 'torrent')
-    .sort((a, b) => (b.customFormatScore ?? 0) - (a.customFormatScore ?? 0))[0];
+  const highestCfTorrent = results
+    .filter((r) => r.eligible && r.candidate.protocol === 'torrent')
+    .sort(
+      (a, b) =>
+        (b.candidate.customFormatScore ?? 0) -
+        (a.candidate.customFormatScore ?? 0)
+    )[0]?.candidate;
 
   const remuxSizeGb = highestCfTorrent ? highestCfTorrent.sizeGb : null;
   const spaceSavedGb =

@@ -9,7 +9,9 @@ export interface WantedMediaItem {
   externalId: number;
   seriesId?: number;
   seasonNumber?: number;
+  episodeNumber?: number;
   episodeCount?: number;
+  matchTitle: string;
   title: string;
   subtitle: string;
   year: number;
@@ -50,6 +52,11 @@ export interface RawArrRelease {
   fullSeason?: boolean;
   episodeNumbers?: number[];
   seasonNumber?: number;
+  rejected?: boolean;
+  rejections?: string[];
+  movieId?: number | null;
+  seriesId?: number | null;
+  mappedTitle?: string | null;
 }
 
 const GB = 1024 * 1024 * 1024;
@@ -162,6 +169,7 @@ export const MOCK_WANTED_ITEMS: WantedMediaItem[] = [
     instanceType: 'radarr',
     mediaType: 'movie',
     externalId: 1001,
+    matchTitle: 'Dune: Part Two',
     title: 'Dune: Part Two',
     subtitle: '2024 · 166 min · Missing',
     year: 2024,
@@ -177,6 +185,7 @@ export const MOCK_WANTED_ITEMS: WantedMediaItem[] = [
     instanceType: 'radarr',
     mediaType: 'movie',
     externalId: 1002,
+    matchTitle: 'Blade Runner 2049',
     title: 'Blade Runner 2049',
     subtitle: '2017 · 164 min · Cutoff Unmet',
     year: 2017,
@@ -192,6 +201,7 @@ export const MOCK_WANTED_ITEMS: WantedMediaItem[] = [
     instanceType: 'radarr',
     mediaType: 'movie',
     externalId: 1003,
+    matchTitle: 'Le Samourai',
     title: 'Le Samourai',
     subtitle: '1967 · 104 min · Missing',
     year: 1967,
@@ -210,6 +220,7 @@ export const MOCK_WANTED_ITEMS: WantedMediaItem[] = [
     seriesId: 2001,
     seasonNumber: 2,
     episodeCount: 10,
+    matchTitle: 'Severance',
     title: 'Severance — Season 2',
     subtitle: '2025 · 10 eps x 50 min (500m pack) · Missing',
     year: 2025,
@@ -227,7 +238,9 @@ export const MOCK_WANTED_ITEMS: WantedMediaItem[] = [
     externalId: 2002,
     seriesId: 2002,
     seasonNumber: 1,
+    episodeNumber: 10,
     episodeCount: 1,
+    matchTitle: 'Andor',
     title: 'Andor — S01E10 One Way Out',
     subtitle: '2022 · 48 min · Missing',
     year: 2022,
@@ -308,6 +321,20 @@ export function getMockReleasesForItem(
         indexerFlags: [],
         quality: { quality: { id: 31, name: 'Remux-2160p', resolution: 2160 } },
         customFormatScore: 1900,
+      },
+      {
+        guid: 'mock-dune-wrong-movie',
+        indexerId: 101,
+        indexer: 'BeyondHD',
+        title: 'Dune.2021.2160p.UHD.BluRay.x265.HDR.TrueHD.Atmos-TERMiNAL',
+        protocol: 'torrent',
+        size: Math.round(15.4 * GB),
+        seeders: 58,
+        leechers: 2,
+        indexerFlags: ['Freeleech'],
+        quality: { quality: { id: 19, name: 'Bluray-2160p', resolution: 2160 } },
+        customFormatScore: 1600,
+        movieId: 9999,
       },
     ];
   }
@@ -472,6 +499,23 @@ export function getMockReleasesForItem(
       fullSeason: false,
       episodeNumbers: [10],
       seasonNumber: 1,
+    },
+    {
+      guid: 'mock-andor-wrong-ep',
+      indexerId: 202,
+      indexer: 'Blutopia',
+      title: 'Andor.S01E08.Narkina.5.2160p.DSNP.WEB-DL.DDP5.1.H.265-FLUX',
+      protocol: 'torrent',
+      size: Math.round(3.5 * GB),
+      seeders: 44,
+      leechers: 1,
+      indexerFlags: ['Freeleech'],
+      quality: { quality: { id: 18, name: 'WEBDL-2160p', resolution: 2160 } },
+      customFormatScore: 1550,
+      fullSeason: false,
+      episodeNumbers: [8],
+      seasonNumber: 1,
+      seriesId: 2002,
     },
   ];
 }

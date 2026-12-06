@@ -114,12 +114,12 @@ export function SearchView({
   };
 
   return (
-    <div className="space-y-5">
-      {/* Search Filter Bar */}
-      <div className="rounded-xl bg-slate-900 border border-slate-800 p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+    <div className="space-y-4">
+      {/* Filter Toolbar */}
+      <div className="rounded-[3px] bg-[#202020] border border-[#323232] px-4 py-2.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div className="relative flex-1 max-w-md">
           <Search
-            className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"
+            className="h-3.5 w-3.5 text-[#888888] absolute left-2.5 top-1/2 -translate-y-1/2"
             aria-hidden="true"
           />
           <label htmlFor="wanted-search-input" className="sr-only">
@@ -130,8 +130,8 @@ export function SearchView({
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Filter missing/wanted movies or shows..."
-            className="w-full rounded-lg bg-slate-950 border border-slate-800 pl-9 pr-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:outline-none focus:border-emerald-500"
+            placeholder="Filter missing or cutoff-unmet items..."
+            className="w-full rounded-[2px] bg-[#151515] border border-[#3a3a3a] pl-8 pr-3 py-1.5 text-xs text-[#f0f0f0] placeholder:text-[#777777] focus:outline-none focus:border-[#35c5f4]"
           />
         </div>
 
@@ -139,7 +139,7 @@ export function SearchView({
           type="button"
           onClick={loadWanted}
           disabled={loadingWanted}
-          className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border border-slate-800 bg-slate-950 text-xs font-medium text-slate-200 hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0"
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[3px] border border-[#3a3a3a] bg-[#262626] text-xs font-medium text-[#e0e0e0] hover:bg-[#323232] transition-colors whitespace-nowrap shrink-0"
         >
           <RefreshCw
             className={`h-3.5 w-3.5 ${loadingWanted ? 'animate-spin' : ''}`}
@@ -150,25 +150,25 @@ export function SearchView({
       </div>
 
       {loadingWanted ? (
-        <div className="rounded-xl bg-slate-900 border border-slate-800 p-8 text-center text-sm text-slate-400">
+        <div className="rounded-[3px] bg-[#202020] border border-[#323232] p-8 text-center text-xs text-[#9a9a9a]">
           Loading Wanted / Missing queues from connected *arr instances...
         </div>
       ) : filteredItems.length === 0 ? (
-        <div className="rounded-xl bg-slate-900 border border-slate-800 p-8 text-center space-y-4">
+        <div className="rounded-[3px] bg-[#202020] border border-[#323232] p-8 text-center space-y-3">
           <div className="space-y-1 max-w-md mx-auto">
-            <h2 className="text-sm font-semibold text-slate-100">
+            <h2 className="text-sm font-semibold text-[#f0f0f0]">
               No Wanted or Missing items available
             </h2>
-            <p className="text-xs text-slate-400">
-              Connect a Radarr/Sonarr instance with monitored missing items or turn on Demo Mock *arr Mode to evaluate live candidate tables.
+            <p className="text-xs text-[#9a9a9a]">
+              Connect a Radarr/Sonarr instance with monitored missing items or turn on Demo Mock *arr Mode to evaluate release tables.
             </p>
           </div>
-          <div className="flex flex-wrap items-center justify-center gap-3">
+          <div className="flex flex-wrap items-center justify-center gap-2.5">
             {!demoMode && (
               <button
                 type="button"
                 onClick={onEnableDemoMode}
-                className="px-4 py-2 rounded-lg text-xs font-semibold bg-emerald-500 text-slate-950 hover:bg-emerald-400 transition-colors"
+                className="px-3.5 py-1.5 rounded-[3px] text-xs font-semibold bg-[#35c5f4] text-[#111111] hover:bg-[#5cd0f7] transition-colors"
               >
                 Enable Demo Mock *arr Mode
               </button>
@@ -176,118 +176,127 @@ export function SearchView({
             <button
               type="button"
               onClick={() => onNavigate('connections')}
-              className="px-4 py-2 rounded-lg text-xs font-medium bg-slate-800 text-slate-200 hover:bg-slate-700 transition-colors"
+              className="px-3.5 py-1.5 rounded-[3px] text-xs font-medium bg-[#2a2a2a] border border-[#3d3d3d] text-[#e0e0e0] hover:bg-[#343434] transition-colors"
             >
               Manage *arr Connections
             </button>
           </div>
         </div>
       ) : (
-        <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
-          {/* Wanted Queue List */}
-          <div className="xl:col-span-4 rounded-xl bg-slate-900 border border-slate-800 divide-y divide-slate-800">
-            <div className="px-4 py-3 border-b border-slate-800 flex items-center justify-between">
-              <h2 className="text-sm font-semibold text-slate-100">
-                Wanted & Missing ({filteredItems.length})
+        <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-start">
+          {/* Wanted Queue Panel */}
+          <div className="xl:col-span-4 rounded-[3px] bg-[#202020] border border-[#323232] overflow-hidden">
+            <div className="px-4 py-2.5 bg-[#262626] border-b border-[#323232] flex items-center justify-between">
+              <h2 className="text-xs font-semibold uppercase tracking-wider text-[#d4d4d4]">
+                Wanted Queue ({filteredItems.length})
               </h2>
-              <span className="text-xs text-slate-400">
+              <span className="text-[11px] text-[#8a8a8a]">
                 Select item to score
               </span>
             </div>
-            {filteredItems.map((item) => {
-              const isSelected = selectedItem?.id === item.id;
-              return (
-                <div
-                  key={item.id}
-                  className={`p-4 flex items-center justify-between gap-3 ${
-                    isSelected ? 'bg-emerald-500/5' : ''
-                  }`}
-                >
-                  <div className="min-w-0 space-y-0.5">
-                    <div className="text-xs text-slate-400 flex items-center gap-2">
-                      <span className="text-indigo-300 font-medium">
-                        {item.instanceName}
-                      </span>
-                      <span aria-hidden="true">·</span>
-                      <span className="uppercase">{item.mediaType}</span>
-                    </div>
-                    <div className="text-sm font-semibold text-slate-100 truncate">
-                      {item.title}
-                    </div>
-                    <div className="text-xs text-slate-400 truncate">
-                      {item.subtitle}
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => handleEvaluate(item)}
-                    aria-label={`Evaluate releases for ${item.title}`}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
-                      isSelected
-                        ? 'bg-emerald-500 text-slate-950'
-                        : 'bg-slate-800 text-slate-200 hover:bg-slate-700'
+            <div className="divide-y divide-[#2c2c2c]">
+              {filteredItems.map((item) => {
+                const isSelected = selectedItem?.id === item.id;
+                const isRadarr = item.instanceType === 'radarr';
+                return (
+                  <div
+                    key={item.id}
+                    className={`px-4 py-3 flex items-center justify-between gap-3 ${
+                      isSelected ? 'bg-[#1a282e]' : 'hover:bg-[#252525]'
                     }`}
                   >
-                    Evaluate Releases
-                  </button>
-                </div>
-              );
-            })}
+                    <div className="min-w-0 space-y-0.5">
+                      <div className="text-[11px] font-mono flex items-center gap-1.5">
+                        <span
+                          className={
+                            isRadarr ? 'text-[#ffc230]' : 'text-[#35c5f4]'
+                          }
+                        >
+                          {item.instanceType.toUpperCase()}
+                        </span>
+                        <span className="text-[#555555]">·</span>
+                        <span className="text-[#9a9a9a] truncate">
+                          {item.instanceName}
+                        </span>
+                      </div>
+                      <div className="text-[13px] font-semibold text-[#f0f0f0] truncate">
+                        {item.title}
+                      </div>
+                      <div className="text-[11px] text-[#8a8a8a] truncate">
+                        {item.subtitle}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleEvaluate(item)}
+                      aria-label={`Evaluate releases for ${item.title}`}
+                      className={`px-2.5 py-1.5 rounded-[3px] text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                        isSelected
+                          ? 'bg-[#35c5f4] text-[#111111]'
+                          : 'bg-[#2a2a2a] border border-[#3d3d3d] text-[#e0e0e0] hover:bg-[#353535]'
+                      }`}
+                    >
+                      Evaluate Releases
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
           </div>
 
-          {/* Release Evaluation Table */}
-          <div className="xl:col-span-8 rounded-xl bg-slate-900 border border-slate-800 overflow-hidden">
-            <div className="px-5 py-4 border-b border-slate-800 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+          {/* Interactive Release Table */}
+          <div className="xl:col-span-8 rounded-[3px] bg-[#202020] border border-[#323232] overflow-hidden">
+            <div className="px-4 py-2.5 bg-[#262626] border-b border-[#323232] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
               <div>
-                <h2 className="text-sm font-semibold text-slate-100">
+                <h2 className="text-sm font-semibold text-[#f0f0f0]">
                   {selectedItem
-                    ? `Release Evaluation: ${selectedItem.title}`
-                    : 'Candidate Breakdown'}
+                    ? `Interactive Search: ${selectedItem.title}`
+                    : 'Candidate Release Table'}
                 </h2>
-                <p className="text-xs text-slate-400">
+                <p className="text-[11px] text-[#9a9a9a]">
                   {selectedItem
-                    ? 'Scorecarrd Utility breakdown compared side-by-side against native *arr Custom Format Score'
+                    ? 'Identity-verified releases scored side-by-side against native *arr Custom Format Score'
                     : 'Choose an item on the left to inspect live /api/v3/release scoring'}
                 </p>
               </div>
               {grabStatus && (
-                <span className="text-xs font-medium text-emerald-300">
+                <span className="text-xs font-mono font-medium text-[#27c24c]">
                   {grabStatus}
                 </span>
               )}
             </div>
 
             {!selectedItem ? (
-              <div className="p-10 text-center text-sm text-slate-400">
-                Click "Evaluate Releases" on any movie or series item to run the v2 Utility Engine.
+              <div className="p-10 text-center text-xs text-[#9a9a9a]">
+                Click "Evaluate Releases" on any movie or series item to run the Identity Gate and v2 Utility Engine.
               </div>
             ) : evaluating ? (
-              <div className="p-10 flex items-center justify-center gap-2 text-sm text-slate-300">
-                <Loader2 className="h-4 w-4 animate-spin text-emerald-400" />
+              <div className="p-10 flex items-center justify-center gap-2 text-xs text-[#cccccc]">
+                <Loader2 className="h-4 w-4 animate-spin text-[#35c5f4]" />
                 Querying indexers via *arr API...
               </div>
             ) : results.length === 0 ? (
-              <div className="p-10 text-center text-sm text-slate-400">
+              <div className="p-10 text-center text-xs text-[#9a9a9a]">
                 No releases returned by indexers for this item.
               </div>
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
-                  <thead className="border-b border-slate-800 bg-slate-950/60 text-slate-400">
+                <table className="w-full text-left text-xs border-collapse">
+                  <thead className="bg-[#1b1b1b] border-b border-[#323232] text-[#9a9a9a]">
                     <tr>
-                      <th className="py-2.5 px-2.5 font-medium">Release</th>
-                      <th className="py-2.5 px-2 font-medium text-right">Size</th>
-                      <th className="py-2.5 px-2 font-medium text-right">Seeds</th>
-                      <th className="py-2.5 px-2 font-medium text-right">CF</th>
-                      <th className="py-2.5 px-2 font-medium text-right">Swarm</th>
-                      <th className="py-2.5 px-2 font-medium text-right">Trk</th>
-                      <th className="py-2.5 px-2 font-medium text-right">SizeSc</th>
-                      <th className="py-2.5 px-2 font-medium text-right">Res</th>
-                      <th className="py-2.5 px-2 font-medium text-right">Total</th>
-                      <th className="py-2.5 px-2.5 font-medium text-right">Action</th>
+                      <th className="py-2 px-2.5 font-medium">Release</th>
+                      <th className="py-2 px-2 font-medium text-right">Size</th>
+                      <th className="py-2 px-2 font-medium text-right">Seeds</th>
+                      <th className="py-2 px-2 font-medium text-right">CF</th>
+                      <th className="py-2 px-2 font-medium text-right">Swarm</th>
+                      <th className="py-2 px-2 font-medium text-right">Trk</th>
+                      <th className="py-2 px-2 font-medium text-right">SizeSc</th>
+                      <th className="py-2 px-2 font-medium text-right">Res</th>
+                      <th className="py-2 px-2 font-medium text-right">Total</th>
+                      <th className="py-2 px-2.5 font-medium text-right">Action</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-800">
+                  <tbody className="divide-y divide-[#2b2b2b]">
                     {results.map((res, idx) => {
                       const guid = res.candidate.guid || res.candidate.id;
                       const isWinner =
@@ -297,85 +306,86 @@ export function SearchView({
                           key={guid}
                           className={
                             isWinner
-                              ? 'bg-emerald-500/5'
-                              : 'hover:bg-slate-800/40'
+                              ? 'bg-[#1a2b20]/65'
+                              : 'hover:bg-[#262626]'
                           }
                         >
-                          <td className="py-3 px-2.5 max-w-[195px]">
-                            <div className="font-mono text-slate-100 truncate">
+                          <td className="py-2.5 px-2.5 max-w-[205px]">
+                            <div className="font-mono text-[#f0f0f0] truncate">
                               {res.candidate.title}
                             </div>
-                            <div className="text-[11px] text-slate-400 mt-0.5 truncate">
+                            <div className="text-[11px] text-[#9a9a9a] mt-0.5 truncate">
                               {res.candidate.indexer} ·{' '}
                               {res.candidate.isPrivate ? 'Priv' : 'Pub'}
                               {res.candidate.freeleech ? ' · FL' : ''} ·{' '}
                               {res.breakdown.gbPerHr.toFixed(1)} GB/h
                             </div>
                             {!res.eligible && res.rejectReason && (
-                              <div className="text-[11px] text-rose-400 mt-0.5 truncate">
+                              <div className="text-[11px] text-[#f05050] mt-0.5 whitespace-normal break-words leading-snug">
                                 {res.rejectReason}
                               </div>
                             )}
                           </td>
-                          <td className="py-3 px-2 text-right font-mono tabular-nums text-slate-300 whitespace-nowrap">
+                          <td className="py-2.5 px-2 text-right font-mono tabular-nums text-[#cccccc] whitespace-nowrap">
                             {res.candidate.sizeGb.toFixed(1)}G
                           </td>
-                          <td className="py-3 px-2 text-right font-mono tabular-nums text-slate-300">
+                          <td className="py-2.5 px-2 text-right font-mono tabular-nums text-[#cccccc]">
                             {res.candidate.seeders}
                           </td>
-                          <td className="py-3 px-2 text-right font-mono tabular-nums text-slate-400">
+                          <td className="py-2.5 px-2 text-right font-mono tabular-nums text-[#9a9a9a]">
                             {res.candidate.customFormatScore ?? 0}
                           </td>
-                          <td className="py-3 px-2 text-right font-mono tabular-nums text-slate-300">
+                          <td className="py-2.5 px-2 text-right font-mono tabular-nums text-[#cccccc]">
                             {res.eligible
                               ? res.breakdown.swarmScore.toFixed(1)
                               : '—'}
                           </td>
-                          <td className="py-3 px-2 text-right font-mono tabular-nums text-slate-300">
+                          <td className="py-2.5 px-2 text-right font-mono tabular-nums text-[#cccccc]">
                             {res.eligible
                               ? res.breakdown.trackerScore.toFixed(1)
                               : '—'}
                           </td>
-                          <td className="py-3 px-2 text-right font-mono tabular-nums text-slate-300">
+                          <td className="py-2.5 px-2 text-right font-mono tabular-nums text-[#cccccc]">
                             {res.eligible
                               ? res.breakdown.sizeScore.toFixed(1)
                               : '—'}
                           </td>
-                          <td className="py-3 px-2 text-right font-mono tabular-nums text-slate-300">
+                          <td className="py-2.5 px-2 text-right font-mono tabular-nums text-[#cccccc]">
                             {res.eligible
                               ? res.breakdown.resScore.toFixed(1)
                               : '—'}
                           </td>
-                          <td className="py-3 px-2 text-right font-mono tabular-nums font-bold">
+                          <td className="py-2.5 px-2 text-right font-mono tabular-nums font-bold">
                             {res.eligible ? (
                               <span
                                 className={
                                   isWinner
-                                    ? 'text-emerald-400'
-                                    : 'text-slate-100'
+                                    ? 'text-[#27c24c]'
+                                    : 'text-[#f0f0f0]'
                                 }
                               >
                                 {res.totalScore.toFixed(1)}
                               </span>
                             ) : (
-                              <span className="text-rose-400 font-medium">
+                              <span className="text-[#f05050] font-medium">
                                 Rej
                               </span>
                             )}
                           </td>
-                          <td className="py-3 px-2.5 text-right whitespace-nowrap">
+                          <td className="py-2.5 px-2.5 text-right whitespace-nowrap">
                             <button
                               type="button"
                               disabled={
                                 grabbingGuid === guid ||
-                                res.candidate.protocol !== 'torrent'
+                                res.candidate.protocol !== 'torrent' ||
+                                !res.eligible
                               }
                               onClick={() => handleGrabNow(res)}
                               aria-label={`Grab release ${res.candidate.title}`}
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md text-[11px] font-semibold bg-indigo-500/20 border border-indigo-500/40 text-indigo-200 hover:bg-indigo-500/30 disabled:opacity-40 transition-colors"
+                              className="inline-flex items-center gap-1 px-2 py-1 rounded-[3px] text-[11px] font-semibold bg-[#1b2930] border border-[#35c5f4]/50 text-[#35c5f4] hover:bg-[#22353f] disabled:opacity-35 transition-colors"
                             >
                               <Download className="h-3 w-3" aria-hidden="true" />
-                              {grabbingGuid === guid ? 'Grabbing...' : 'Grab Now'}
+                              {grabbingGuid === guid ? 'Grabbing...' : 'Grab'}
                             </button>
                           </td>
                         </tr>

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import {
   ChevronDown,
   ChevronRight,
@@ -31,13 +31,13 @@ function formatActionLabel(action: DecisionLog['action']): {
 } {
   switch (action) {
     case 'dry_run_pick':
-      return { text: 'Dry-Run Pick', colorClass: 'text-amber-300' };
+      return { text: 'DRY-RUN PICK', colorClass: 'text-[#ffc230]' };
     case 'grabbed':
-      return { text: 'Auto-Grabbed', colorClass: 'text-emerald-300' };
+      return { text: 'GRABBED', colorClass: 'text-[#27c24c]' };
     case 'manual_grab':
-      return { text: 'Manual Grab', colorClass: 'text-indigo-300' };
+      return { text: 'MANUAL GRAB', colorClass: 'text-[#35c5f4]' };
     default:
-      return { text: 'Skipped (Below Floor)', colorClass: 'text-slate-400' };
+      return { text: 'SKIPPED', colorClass: 'text-[#8e8e8e]' };
   }
 }
 
@@ -58,56 +58,47 @@ export function DashboardView({
   };
 
   return (
-    <div className="space-y-6">
-      {/* Daemon Control Surface */}
+    <div className="space-y-4">
+      {/* Servarr Action Toolbar */}
       <section
         aria-label="Daemon controls"
-        className="rounded-xl bg-slate-900 border border-slate-800 p-5"
+        className="rounded-[3px] bg-[#202020] border border-[#323232] overflow-hidden"
       >
-        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
-          <div className="space-y-1.5 min-w-0">
-            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-              <h2 className="font-display text-base font-semibold text-slate-100 whitespace-nowrap">
-                Background Release Daemon
-              </h2>
-              <span className="inline-flex items-center gap-2 text-xs font-medium whitespace-nowrap">
-                <span
-                  className={
-                    daemonConfig.enabled ? 'text-emerald-400' : 'text-slate-400'
-                  }
-                >
-                  {daemonConfig.enabled ? 'Running' : 'Paused'}
-                </span>
-                <span className="text-slate-600" aria-hidden="true">
-                  ·
-                </span>
-                <span
-                  className={
-                    daemonConfig.dryRun ? 'text-amber-300' : 'text-emerald-300'
-                  }
-                >
-                  {daemonConfig.dryRun
-                    ? 'Dry-Run Safety Enabled'
-                    : 'Live Grab Active'}
-                </span>
-              </span>
-            </div>
-            <p className="text-sm text-slate-400">
-              {scanMessage ||
-                runtime.lastScanMessage ||
-                'Polls Radarr & Sonarr Wanted/Missing queues and ranks torrent candidates with the v2 Utility Engine.'}
-            </p>
+        <div className="px-4 py-3 bg-[#262626] flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-3 min-w-0">
+            <h2 className="font-display text-sm font-semibold text-[#f0f0f0] whitespace-nowrap">
+              Background Daemon
+            </h2>
+            <span className="text-[#4a4a4a]" aria-hidden="true">
+              |
+            </span>
+            <span
+              className={`font-mono text-xs font-medium whitespace-nowrap ${
+                daemonConfig.enabled ? 'text-[#27c24c]' : 'text-[#8e8e8e]'
+              }`}
+            >
+              {daemonConfig.enabled ? 'ACTIVE' : 'PAUSED'}
+            </span>
+            <span className="text-[#4a4a4a]" aria-hidden="true">
+              |
+            </span>
+            <span
+              className={`font-mono text-xs font-medium whitespace-nowrap ${
+                daemonConfig.dryRun ? 'text-[#ffc230]' : 'text-[#27c24c]'
+              }`}
+            >
+              {daemonConfig.dryRun ? 'DRY-RUN SAFE' : 'LIVE GRAB'}
+            </span>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3 shrink-0">
-            {/* Running / Paused Toggle */}
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={() => onUpdateDaemon({ enabled: !daemonConfig.enabled })}
-              className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-medium border transition-colors whitespace-nowrap shrink-0 ${
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[3px] text-xs font-medium border transition-colors whitespace-nowrap shrink-0 ${
                 daemonConfig.enabled
-                  ? 'bg-slate-800 border-slate-700 text-slate-200 hover:bg-slate-700'
-                  : 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300 hover:bg-emerald-500/25'
+                  ? 'bg-[#1b1b1b] border-[#3a3a3a] text-[#e0e0e0] hover:bg-[#2c2c2c]'
+                  : 'bg-[#1e2d22] border-[#27c24c]/50 text-[#27c24c] hover:bg-[#243829]'
               }`}
             >
               {daemonConfig.enabled ? (
@@ -123,16 +114,15 @@ export function DashboardView({
               )}
             </button>
 
-            {/* Dry-Run Safety Switch */}
             <button
               type="button"
               role="switch"
               aria-checked={daemonConfig.dryRun}
               onClick={() => onUpdateDaemon({ dryRun: !daemonConfig.dryRun })}
-              className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-medium border transition-colors whitespace-nowrap shrink-0 ${
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[3px] text-xs font-medium border transition-colors whitespace-nowrap shrink-0 ${
                 daemonConfig.dryRun
-                  ? 'bg-amber-500/15 border-amber-500/40 text-amber-200 hover:bg-amber-500/25'
-                  : 'bg-emerald-500/15 border-emerald-500/40 text-emerald-200 hover:bg-emerald-500/25'
+                  ? 'bg-[#2a2417] border-[#ffc230]/45 text-[#ffc230] hover:bg-[#352d1c]'
+                  : 'bg-[#1b2b20] border-[#27c24c]/45 text-[#27c24c] hover:bg-[#213527]'
               }`}
             >
               {daemonConfig.dryRun ? (
@@ -148,11 +138,10 @@ export function DashboardView({
               )}
             </button>
 
-            {/* Poll Interval */}
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5 bg-[#191919] border border-[#3a3a3a] rounded-[3px] px-2.5 py-1">
               <label
                 htmlFor="poll-interval-select"
-                className="text-xs text-slate-400 whitespace-nowrap"
+                className="text-[11px] text-[#9a9a9a] whitespace-nowrap"
               >
                 Poll
               </label>
@@ -162,34 +151,40 @@ export function DashboardView({
                 onChange={(e) =>
                   onUpdateDaemon({ pollIntervalMin: Number(e.target.value) })
                 }
-                className="rounded-lg bg-slate-950 border border-slate-800 px-2.5 py-2 text-xs font-mono text-slate-200 focus:outline-none focus:border-emerald-500"
+                className="bg-transparent text-xs font-mono text-[#e6e6e6] focus:outline-none"
               >
-                <option value={15}>15m</option>
-                <option value={30}>30m</option>
-                <option value={60}>60m</option>
-                <option value={120}>120m</option>
+                <option value={15} className="bg-[#1e1e1e]">
+                  15m
+                </option>
+                <option value={30} className="bg-[#1e1e1e]">
+                  30m
+                </option>
+                <option value={60} className="bg-[#1e1e1e]">
+                  60m
+                </option>
+                <option value={120} className="bg-[#1e1e1e]">
+                  120m
+                </option>
               </select>
             </div>
 
-            {/* Cutoff Unmet Toggle */}
-            <label className="inline-flex items-center gap-2 text-xs text-slate-300 cursor-pointer select-none px-2 py-1.5 rounded-lg border border-slate-800 bg-slate-950">
+            <label className="inline-flex items-center gap-2 text-xs text-[#d4d4d4] cursor-pointer select-none px-2.5 py-1.5 rounded-[3px] border border-[#3a3a3a] bg-[#191919]">
               <input
                 type="checkbox"
                 checked={daemonConfig.includeCutoffUnmet}
                 onChange={(e) =>
                   onUpdateDaemon({ includeCutoffUnmet: e.target.checked })
                 }
-                className="accent-emerald-500 rounded"
+                className="accent-[#35c5f4]"
               />
-              <span className="whitespace-nowrap">Include Cutoff Unmet</span>
+              <span className="whitespace-nowrap">Cutoff Unmet</span>
             </label>
 
-            {/* Run Scan Now */}
             <button
               type="button"
               onClick={onRunScan}
               disabled={scanning || runtime.isScanning}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold bg-emerald-500 text-slate-950 hover:bg-emerald-400 disabled:opacity-50 transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[3px] text-xs font-semibold bg-[#27c24c] text-[#111111] hover:bg-[#34d45a] disabled:opacity-50 transition-colors whitespace-nowrap shrink-0"
             >
               <RefreshCw
                 className={`h-3.5 w-3.5 ${
@@ -197,309 +192,337 @@ export function DashboardView({
                 }`}
                 aria-hidden="true"
               />
-              {scanning || runtime.isScanning ? 'Scanning...' : 'Run Scan Now'}
+              {scanning || runtime.isScanning ? 'Scanning...' : 'Scan Queues'}
             </button>
           </div>
         </div>
+
+        <div className="px-4 py-2 border-t border-[#323232] bg-[#191919] text-xs text-[#9e9e9e] flex flex-wrap items-center justify-between gap-2">
+          <span>
+            {scanMessage ||
+              runtime.lastScanMessage ||
+              'Polls Radarr & Sonarr Wanted/Missing queues and ranks verified torrent candidates via the v2 Utility Engine.'}
+          </span>
+          {runtime.lastScanAt && (
+            <span className="font-mono text-[11px] text-[#7c7c7c] whitespace-nowrap">
+              Last scan: {new Date(runtime.lastScanAt).toLocaleTimeString()}
+            </span>
+          )}
+        </div>
       </section>
 
-      {/* Summary KPI Grid */}
+      {/* Edge-to-Edge Tabular Telemetry Strip */}
       <section
         aria-label="Summary metrics"
-        className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4"
+        className="grid grid-cols-2 xl:grid-cols-4 border border-[#323232] bg-[#1c1c1c] divide-y sm:divide-y-0 sm:divide-x divide-[#323232] rounded-[3px]"
       >
-        <div className="rounded-xl bg-slate-900 border border-slate-800 p-4">
-          <div className="text-xs text-slate-400">Connected *arr Instances</div>
-          <div className="mt-1.5 font-mono tabular-nums text-2xl font-bold text-slate-100">
+        <div className="px-4 py-3">
+          <div className="text-[11px] uppercase tracking-wider text-[#8e8e8e]">
+            Connected *arr
+          </div>
+          <div className="mt-1 font-mono tabular-nums text-2xl font-semibold text-[#f0f0f0]">
             {connectedCount}
           </div>
-          <div className="mt-1 text-xs text-slate-400">
+          <div className="mt-0.5 text-[11px] text-[#7c7c7c]">
             {daemonConfig.demoMode
-              ? 'Demo Mock *arr Mode active'
+              ? 'Demo Mock *arr active'
               : connectedCount > 0
-                ? 'Live Radarr / Sonarr endpoints'
-                : 'No live instances yet'}
+                ? 'Live endpoints enabled'
+                : 'No live instances'}
           </div>
         </div>
 
-        <div className="rounded-xl bg-slate-900 border border-slate-800 p-4">
-          <div className="text-xs text-slate-400">Evaluated Releases</div>
-          <div className="mt-1.5 font-mono tabular-nums text-2xl font-bold text-slate-100">
+        <div className="px-4 py-3">
+          <div className="text-[11px] uppercase tracking-wider text-[#8e8e8e]">
+            Evaluated Releases
+          </div>
+          <div className="mt-1 font-mono tabular-nums text-2xl font-semibold text-[#f0f0f0]">
             {stats.totalEvaluated}
           </div>
-          <div className="mt-1 text-xs text-slate-400">
-            Candidates scored across all scans
+          <div className="mt-0.5 text-[11px] text-[#7c7c7c]">
+            Total candidates scored
           </div>
         </div>
 
-        <div className="rounded-xl bg-slate-900 border border-slate-800 p-4">
-          <div className="text-xs text-slate-400">Grabs / Dry-Run Picks</div>
-          <div className="mt-1.5 font-mono tabular-nums text-2xl font-bold text-emerald-400">
+        <div className="px-4 py-3">
+          <div className="text-[11px] uppercase tracking-wider text-[#8e8e8e]">
+            Grabs / Dry-Run Picks
+          </div>
+          <div className="mt-1 font-mono tabular-nums text-2xl font-semibold text-[#27c24c]">
             {stats.totalPicks}
           </div>
-          <div className="mt-1 text-xs text-slate-400">
-            Passed gates & minGrabScore floor
+          <div className="mt-0.5 text-[11px] text-[#7c7c7c]">
+            Cleared Identity & utility floor
           </div>
         </div>
 
-        <div className="rounded-xl bg-slate-900 border border-slate-800 p-4">
-          <div className="text-xs text-slate-400">
-            Space Saved vs. Highest-CF Remux
+        <div className="px-4 py-3">
+          <div className="text-[11px] uppercase tracking-wider text-[#8e8e8e]">
+            Space Saved vs. CF Remux
           </div>
-          <div className="mt-1.5 font-mono tabular-nums text-2xl font-bold text-indigo-400">
+          <div className="mt-1 font-mono tabular-nums text-2xl font-semibold text-[#35c5f4]">
             {stats.totalSpaceSavedGb.toFixed(1)} GB
           </div>
-          <div className="mt-1 text-xs text-slate-400">
-            Storage reclaimed from bloated grabs
+          <div className="mt-0.5 text-[11px] text-[#7c7c7c]">
+            Avoided waterfall bloat
           </div>
         </div>
       </section>
 
-      {/* Recent Decision Feed */}
+      {/* Authentic *arr Decision Data Table */}
       <section
         aria-label="Recent decision feed"
-        className="rounded-xl bg-slate-900 border border-slate-800"
+        className="rounded-[3px] bg-[#202020] border border-[#323232] overflow-hidden"
       >
-        <div className="flex items-center justify-between gap-4 px-5 py-4 border-b border-slate-800">
-          <div>
-            <h2 className="font-display text-base font-semibold text-slate-100">
-              Recent Decision Feed
+        <div className="px-4 py-2.5 bg-[#262626] border-b border-[#323232] flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <h2 className="font-display text-sm font-semibold text-[#f0f0f0]">
+              Release Decision Log
             </h2>
-            <p className="text-xs text-slate-400">
-              Audit why each winning torrent outperformed higher-CF or larger alternatives
-            </p>
+            <span className="text-xs text-[#9a9a9a] hidden sm:inline">
+              Expand any row to audit candidate utility math and Identity Gate blocks
+            </span>
           </div>
           {decisions.length > 0 && (
-            <span className="text-xs font-mono tabular-nums text-slate-400">
-              Latest {decisions.length} decisions
+            <span className="text-xs font-mono tabular-nums text-[#9a9a9a]">
+              {decisions.length} records
             </span>
           )}
         </div>
 
         {decisions.length === 0 ? (
-          <div className="p-8 text-center space-y-4">
+          <div className="p-8 text-center space-y-3 bg-[#1c1c1c]">
             <div className="space-y-1 max-w-lg mx-auto">
-              <h3 className="text-sm font-semibold text-slate-200">
+              <h3 className="text-sm font-semibold text-[#e6e6e6]">
                 No release evaluations logged yet
               </h3>
-              <p className="text-sm text-slate-400">
-                Connect a local Radarr or Sonarr instance, or enable Demo Mock *arr Mode to run an immediate Dry-Run scan with realistic releases.
+              <p className="text-xs text-[#9a9a9a]">
+                Connect a Radarr or Sonarr instance in Settings, or run a Dry-Run scan with Demo Mock *arr Mode.
               </p>
             </div>
-            <div className="flex flex-wrap items-center justify-center gap-3">
+            <div className="flex flex-wrap items-center justify-center gap-2.5">
               <button
                 type="button"
                 onClick={onEnableDemoAndScan}
                 disabled={scanning}
-                className="px-4 py-2 rounded-lg text-xs font-semibold bg-emerald-500 text-slate-950 hover:bg-emerald-400 transition-colors whitespace-nowrap"
+                className="px-3.5 py-1.5 rounded-[3px] text-xs font-semibold bg-[#35c5f4] text-[#111111] hover:bg-[#5cd0f7] transition-colors whitespace-nowrap"
               >
                 Enable Demo *arr Mode & Run Dry-Run Scan
               </button>
               <button
                 type="button"
                 onClick={() => onNavigate('connections')}
-                className="px-4 py-2 rounded-lg text-xs font-medium bg-slate-800 text-slate-200 hover:bg-slate-700 transition-colors whitespace-nowrap"
+                className="px-3.5 py-1.5 rounded-[3px] text-xs font-medium bg-[#2a2a2a] border border-[#3d3d3d] text-[#e6e6e6] hover:bg-[#343434] transition-colors whitespace-nowrap"
               >
-                Configure *arr Connections
+                Configure *arr Settings
               </button>
             </div>
           </div>
         ) : (
-          <div className="divide-y divide-slate-800">
-            {decisions.map((decision) => {
-              const isExpanded = Boolean(expandedIds[decision.id]);
-              const winnerEval = decision.candidates[0];
-              const actionMeta = formatActionLabel(decision.action);
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs border-collapse">
+              <thead className="bg-[#1b1b1b] border-b border-[#323232] text-[#9a9a9a]">
+                <tr>
+                  <th className="py-2.5 px-3 font-medium w-8" />
+                  <th className="py-2.5 px-3 font-medium">Status</th>
+                  <th className="py-2.5 px-3 font-medium">Media</th>
+                  <th className="py-2.5 px-3 font-medium">Instance</th>
+                  <th className="py-2.5 px-3 font-medium">Selected Release</th>
+                  <th className="py-2.5 px-3 font-medium text-right">Size</th>
+                  <th className="py-2.5 px-3 font-medium text-right">Score</th>
+                  <th className="py-2.5 px-3 font-medium text-right">Saved</th>
+                  <th className="py-2.5 px-3 font-medium text-right">Time</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#2c2c2c]">
+                {decisions.map((decision) => {
+                  const isExpanded = Boolean(expandedIds[decision.id]);
+                  const actionMeta = formatActionLabel(decision.action);
+                  const isMovie = decision.mediaType === 'movie';
 
-              return (
-                <div key={decision.id} className="p-5">
-                  <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
-                    <div className="space-y-1 min-w-0">
-                      <div className="flex flex-wrap items-center gap-2 text-xs">
-                        <span className={`font-semibold ${actionMeta.colorClass}`}>
-                          {actionMeta.text}
-                        </span>
-                        <span className="text-slate-600" aria-hidden="true">
-                          ·
-                        </span>
-                        <span className="text-slate-300 font-medium">
-                          {decision.instanceName}
-                        </span>
-                        <span className="text-slate-600" aria-hidden="true">
-                          ·
-                        </span>
-                        <span className="font-mono tabular-nums text-slate-400">
-                          {decision.runtimeMin}m normalized
-                        </span>
-                        <span className="text-slate-600" aria-hidden="true">
-                          ·
-                        </span>
-                        <span className="text-slate-400">
-                          {new Date(decision.createdAt).toLocaleTimeString()}
-                        </span>
-                      </div>
-
-                      <h3 className="text-sm font-semibold text-slate-100 truncate">
-                        {decision.title}
-                      </h3>
-
-                      {decision.winnerTitle ? (
-                        <p className="text-xs font-mono text-slate-300 truncate">
-                          Winner: {decision.winnerTitle}
-                        </p>
-                      ) : (
-                        <p className="text-xs text-slate-400">
-                          No candidate cleared the eligibility gates and minimum score floor.
-                        </p>
-                      )}
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-4 shrink-0">
-                      {winnerEval && decision.winnerScore !== null && (
-                        <div className="flex items-center gap-4 text-xs font-mono tabular-nums">
-                          <div>
-                            <div className="text-[11px] text-slate-400">Swarm</div>
-                            <div className="text-slate-200">
-                              {winnerEval.breakdown.swarmScore.toFixed(1)}
-                            </div>
+                  return (
+                    <Fragment key={decision.id}>
+                      <tr
+                        className="hover:bg-[#262626] transition-colors"
+                      >
+                        <td className="py-2.5 px-3">
+                          <button
+                            type="button"
+                            aria-expanded={isExpanded}
+                            aria-label={`Toggle candidate matrix for ${decision.title}`}
+                            onClick={() => toggleExpanded(decision.id)}
+                            className="p-1 rounded-[2px] text-[#9a9a9a] hover:text-[#ffffff] hover:bg-[#323232]"
+                          >
+                            {isExpanded ? (
+                              <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                            ) : (
+                              <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+                            )}
+                          </button>
+                        </td>
+                        <td className="py-2.5 px-3 whitespace-nowrap">
+                          <span
+                            className={`font-mono text-[11px] font-semibold ${actionMeta.colorClass}`}
+                          >
+                            {actionMeta.text}
+                          </span>
+                        </td>
+                        <td className="py-2.5 px-3 max-w-[210px]">
+                          <div className="font-semibold text-[#f0f0f0] truncate">
+                            {decision.title}
                           </div>
-                          <div>
-                            <div className="text-[11px] text-slate-400">Trk</div>
-                            <div className="text-slate-200">
-                              {winnerEval.breakdown.trackerScore.toFixed(1)}
-                            </div>
+                          <div className="font-mono text-[11px] text-[#888888]">
+                            {decision.runtimeMin}m · {decision.evaluatedCount} checked
                           </div>
-                          <div>
-                            <div className="text-[11px] text-slate-400">Size</div>
-                            <div className="text-slate-200">
-                              {winnerEval.breakdown.sizeScore.toFixed(1)}
+                        </td>
+                        <td className="py-2.5 px-3 whitespace-nowrap">
+                          <span
+                            className={`font-mono text-[11px] ${
+                              isMovie ? 'text-[#ffc230]' : 'text-[#35c5f4]'
+                            }`}
+                          >
+                            {decision.instanceName}
+                          </span>
+                        </td>
+                        <td className="py-2.5 px-3 max-w-[300px]">
+                          {decision.winnerTitle ? (
+                            <div className="font-mono text-[11px] text-[#d8d8d8] truncate">
+                              {decision.winnerTitle}
                             </div>
-                          </div>
-                          <div>
-                            <div className="text-[11px] text-slate-400">Res</div>
-                            <div className="text-slate-200">
-                              {winnerEval.breakdown.resScore.toFixed(1)}
-                            </div>
-                          </div>
-                          <div>
-                            <div className="text-[11px] text-slate-400">Total</div>
-                            <div className="text-emerald-400 font-bold">
-                              {decision.winnerScore.toFixed(1)}
-                            </div>
-                          </div>
-                          {decision.spaceSavedGb > 0 && (
-                            <div>
-                              <div className="text-[11px] text-slate-400">Saved</div>
-                              <div className="text-indigo-400 font-semibold">
-                                -{decision.spaceSavedGb.toFixed(1)} GB
-                              </div>
+                          ) : (
+                            <span className="text-[11px] text-[#888888]">
+                              No candidate cleared gates & min score
+                            </span>
+                          )}
+                          {decision.winnerIndexer && (
+                            <div className="text-[11px] text-[#888888]">
+                              {decision.winnerIndexer}
                             </div>
                           )}
-                        </div>
+                        </td>
+                        <td className="py-2.5 px-3 text-right font-mono tabular-nums text-[#cccccc] whitespace-nowrap">
+                          {decision.winnerSizeGb !== null
+                            ? `${decision.winnerSizeGb.toFixed(1)} GB`
+                            : '—'}
+                        </td>
+                        <td className="py-2.5 px-3 text-right font-mono tabular-nums font-semibold whitespace-nowrap">
+                          {decision.winnerScore !== null ? (
+                            <span className="text-[#27c24c]">
+                              {decision.winnerScore.toFixed(1)}
+                            </span>
+                          ) : (
+                            <span className="text-[#7c7c7c]">—</span>
+                          )}
+                        </td>
+                        <td className="py-2.5 px-3 text-right font-mono tabular-nums whitespace-nowrap">
+                          {decision.spaceSavedGb > 0 ? (
+                            <span className="text-[#35c5f4]">
+                              -{decision.spaceSavedGb.toFixed(1)} GB
+                            </span>
+                          ) : (
+                            <span className="text-[#666666]">0.0</span>
+                          )}
+                        </td>
+                        <td className="py-2.5 px-3 text-right font-mono tabular-nums text-[11px] text-[#888888] whitespace-nowrap">
+                          {new Date(decision.createdAt).toLocaleTimeString()}
+                        </td>
+                      </tr>
+
+                      {isExpanded && decision.candidates.length > 0 && (
+                        <tr key={`${decision.id}-details`} className="bg-[#161616]">
+                          <td colSpan={9} className="p-3 border-t border-[#2c2c2c]">
+                            <div className="overflow-x-auto border border-[#2f2f2f] rounded-[2px] bg-[#1a1a1a]">
+                              <table className="w-full text-left text-[11px]">
+                                <thead className="bg-[#232323] border-b border-[#2f2f2f] text-[#9a9a9a]">
+                                  <tr>
+                                    <th className="py-2 px-2.5 font-medium">Release Title</th>
+                                    <th className="py-2 px-2.5 font-medium">Indexer</th>
+                                    <th className="py-2 px-2.5 font-medium text-right">Size</th>
+                                    <th className="py-2 px-2.5 font-medium text-right">GB/hr</th>
+                                    <th className="py-2 px-2.5 font-medium text-right">Seeds</th>
+                                    <th className="py-2 px-2.5 font-medium text-right">CF</th>
+                                    <th className="py-2 px-2.5 font-medium text-right">Swarm</th>
+                                    <th className="py-2 px-2.5 font-medium text-right">Trk</th>
+                                    <th className="py-2 px-2.5 font-medium text-right">SizeSc</th>
+                                    <th className="py-2 px-2.5 font-medium text-right">Res</th>
+                                    <th className="py-2 px-2.5 font-medium text-right">Total</th>
+                                  </tr>
+                                </thead>
+                                <tbody className="divide-y divide-[#262626]">
+                                  {decision.candidates.map((res, idx) => (
+                                    <tr
+                                      key={res.candidate.id || idx}
+                                      className={
+                                        idx === 0 && res.eligible
+                                          ? 'bg-[#1c2b20]/60'
+                                          : 'hover:bg-[#222222]'
+                                      }
+                                    >
+                                      <td className="py-1.5 px-2.5 max-w-[300px]">
+                                        <div className="font-mono text-[#e0e0e0] truncate">
+                                          {res.candidate.title}
+                                        </div>
+                                        {!res.eligible && res.rejectReason && (
+                                          <div className="text-[11px] text-[#f05050]">
+                                            {res.rejectReason}
+                                          </div>
+                                        )}
+                                      </td>
+                                      <td className="py-1.5 px-2.5 whitespace-nowrap text-[#b8b8b8]">
+                                        {res.candidate.indexer}
+                                        {res.candidate.isPrivate ? ' · Priv' : ' · Pub'}
+                                        {res.candidate.freeleech ? ' · FL' : ''}
+                                      </td>
+                                      <td className="py-1.5 px-2.5 text-right font-mono tabular-nums text-[#cccccc]">
+                                        {res.candidate.sizeGb.toFixed(1)}G
+                                      </td>
+                                      <td className="py-1.5 px-2.5 text-right font-mono tabular-nums text-[#cccccc]">
+                                        {res.breakdown.gbPerHr.toFixed(2)}
+                                      </td>
+                                      <td className="py-1.5 px-2.5 text-right font-mono tabular-nums text-[#cccccc]">
+                                        {res.candidate.seeders}
+                                      </td>
+                                      <td className="py-1.5 px-2.5 text-right font-mono tabular-nums text-[#9a9a9a]">
+                                        {res.candidate.customFormatScore ?? 0}
+                                      </td>
+                                      <td className="py-1.5 px-2.5 text-right font-mono tabular-nums text-[#cccccc]">
+                                        {res.eligible ? res.breakdown.swarmScore.toFixed(1) : '—'}
+                                      </td>
+                                      <td className="py-1.5 px-2.5 text-right font-mono tabular-nums text-[#cccccc]">
+                                        {res.eligible ? res.breakdown.trackerScore.toFixed(1) : '—'}
+                                      </td>
+                                      <td className="py-1.5 px-2.5 text-right font-mono tabular-nums text-[#cccccc]">
+                                        {res.eligible ? res.breakdown.sizeScore.toFixed(1) : '—'}
+                                      </td>
+                                      <td className="py-1.5 px-2.5 text-right font-mono tabular-nums text-[#cccccc]">
+                                        {res.eligible ? res.breakdown.resScore.toFixed(1) : '—'}
+                                      </td>
+                                      <td className="py-1.5 px-2.5 text-right font-mono tabular-nums font-semibold">
+                                        {res.eligible ? (
+                                          <span
+                                            className={
+                                              idx === 0 ? 'text-[#27c24c]' : 'text-[#e0e0e0]'
+                                            }
+                                          >
+                                            {res.totalScore.toFixed(1)}
+                                          </span>
+                                        ) : (
+                                          <span className="text-[#f05050]">Rejected</span>
+                                        )}
+                                      </td>
+                                    </tr>
+                                  ))}
+                                </tbody>
+                              </table>
+                            </div>
+                          </td>
+                        </tr>
                       )}
-
-                      <button
-                        type="button"
-                        aria-expanded={isExpanded}
-                        aria-label={`Toggle runner-up comparison for ${decision.title}`}
-                        onClick={() => toggleExpanded(decision.id)}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-800 bg-slate-950 text-xs text-slate-300 hover:bg-slate-800 transition-colors whitespace-nowrap"
-                      >
-                        {isExpanded ? (
-                          <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
-                        ) : (
-                          <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
-                        )}
-                        {decision.evaluatedCount} candidates
-                      </button>
-                    </div>
-                  </div>
-
-                  {isExpanded && decision.candidates.length > 0 && (
-                    <div className="mt-4 overflow-x-auto border border-slate-800 rounded-lg bg-slate-950">
-                      <table className="w-full text-left text-xs">
-                        <thead className="border-b border-slate-800 text-slate-400">
-                          <tr>
-                            <th className="py-2.5 px-3 font-medium">Release</th>
-                            <th className="py-2.5 px-3 font-medium">Indexer</th>
-                            <th className="py-2.5 px-3 font-medium text-right">Size</th>
-                            <th className="py-2.5 px-3 font-medium text-right">GB/hr</th>
-                            <th className="py-2.5 px-3 font-medium text-right">Seeds</th>
-                            <th className="py-2.5 px-3 font-medium text-right">CF</th>
-                            <th className="py-2.5 px-3 font-medium text-right">Swarm</th>
-                            <th className="py-2.5 px-3 font-medium text-right">Trk</th>
-                            <th className="py-2.5 px-3 font-medium text-right">SizeSc</th>
-                            <th className="py-2.5 px-3 font-medium text-right">Total</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-slate-800/70">
-                          {decision.candidates.map((res, idx) => (
-                            <tr
-                              key={res.candidate.id || idx}
-                              className={
-                                idx === 0 && res.eligible
-                                  ? 'bg-emerald-500/5'
-                                  : 'hover:bg-slate-900/60'
-                              }
-                            >
-                              <td className="py-2 px-3 max-w-xs">
-                                <div className="font-mono text-slate-200 truncate">
-                                  {res.candidate.title}
-                                </div>
-                                {!res.eligible && res.rejectReason && (
-                                  <div className="text-[11px] text-rose-400">
-                                    {res.rejectReason}
-                                  </div>
-                                )}
-                              </td>
-                              <td className="py-2 px-3 whitespace-nowrap text-slate-300">
-                                {res.candidate.indexer}
-                                {res.candidate.isPrivate ? ' · Priv' : ' · Pub'}
-                                {res.candidate.freeleech ? ' · FL' : ''}
-                              </td>
-                              <td className="py-2 px-3 text-right font-mono tabular-nums text-slate-300">
-                                {res.candidate.sizeGb.toFixed(1)}G
-                              </td>
-                              <td className="py-2 px-3 text-right font-mono tabular-nums text-slate-300">
-                                {res.breakdown.gbPerHr.toFixed(2)}
-                              </td>
-                              <td className="py-2 px-3 text-right font-mono tabular-nums text-slate-300">
-                                {res.candidate.seeders}
-                              </td>
-                              <td className="py-2 px-3 text-right font-mono tabular-nums text-slate-400">
-                                {res.candidate.customFormatScore ?? 0}
-                              </td>
-                              <td className="py-2 px-3 text-right font-mono tabular-nums text-slate-300">
-                                {res.eligible ? res.breakdown.swarmScore.toFixed(1) : '—'}
-                              </td>
-                              <td className="py-2 px-3 text-right font-mono tabular-nums text-slate-300">
-                                {res.eligible ? res.breakdown.trackerScore.toFixed(1) : '—'}
-                              </td>
-                              <td className="py-2 px-3 text-right font-mono tabular-nums text-slate-300">
-                                {res.eligible ? res.breakdown.sizeScore.toFixed(1) : '—'}
-                              </td>
-                              <td className="py-2 px-3 text-right font-mono tabular-nums font-semibold">
-                                {res.eligible ? (
-                                  <span
-                                    className={
-                                      idx === 0 ? 'text-emerald-400' : 'text-slate-200'
-                                    }
-                                  >
-                                    {res.totalScore.toFixed(1)}
-                                  </span>
-                                ) : (
-                                  <span className="text-rose-400">Rejected</span>
-                                )}
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  )}
-                </div>
-              );
-            })}
+                    </Fragment>
+                  );
+                })}
+              </tbody>
+            </table>
           </div>
         )}
       </section>

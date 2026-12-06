@@ -5,13 +5,12 @@ interface UtilityChartsProps {
 }
 
 export function UtilityCharts({ weights }: UtilityChartsProps) {
-  // Chart 1: Swarm Saturation Curve (Seeders 1..80)
   const swarmW = 460;
-  const swarmH = 195;
-  const padL = 42;
-  const padR = 16;
-  const padT = 18;
-  const padB = 30;
+  const swarmH = 185;
+  const padL = 38;
+  const padR = 14;
+  const padT = 16;
+  const padB = 28;
   const plotW = swarmW - padL - padR;
   const plotH = swarmH - padT - padB;
 
@@ -47,9 +46,8 @@ export function UtilityCharts({ weights }: UtilityChartsProps) {
   const k50PublicX = swarmX(Math.min(weights.halfSatSeeders, maxSeeders));
   const halfScoreY = swarmY(weights.swarmWeight * 0.5);
 
-  // Chart 2: Goldilocks Bitrate Curve (GB/hr 0.4..24.0)
   const sizeW = 460;
-  const sizeH = 195;
+  const sizeH = 185;
   const maxGbHr = 24;
   const minSizeY = -30;
   const maxSizeY = Math.max(weights.sizeWeight + 8, 45);
@@ -116,257 +114,267 @@ export function UtilityCharts({ weights }: UtilityChartsProps) {
 
   return (
     <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
-      <div className="rounded-xl bg-slate-900 border border-slate-800 p-4 flex flex-col justify-between">
-        <div className="flex items-start justify-between gap-2 mb-3">
+      <div className="rounded-[3px] bg-[#202020] border border-[#323232] overflow-hidden">
+        <div className="px-3.5 py-2.5 bg-[#262626] border-b border-[#323232] flex items-center justify-between gap-2">
           <div className="min-w-0">
-            <h3 className="text-sm font-semibold text-slate-100 whitespace-nowrap">
-              Swarm Saturation Curve
+            <h3 className="text-[13px] font-semibold text-[#f0f0f0] whitespace-nowrap">
+              Swarm Saturation
             </h3>
-            <p className="text-xs text-slate-400 truncate">
+            <p className="text-[11px] text-[#9a9a9a] truncate">
               Private ({weights.privateMultiplier}x) vs. Public seeders
             </p>
           </div>
-          <div className="flex items-center gap-2.5 text-[11px] text-slate-300 shrink-0 pt-0.5">
+          <div className="flex items-center gap-3 text-[11px] text-[#cccccc] shrink-0">
             <span className="flex items-center gap-1.5 whitespace-nowrap">
-              <span className="h-2 w-2 rounded-full bg-emerald-400" />
+              <span className="h-2 w-2 rounded-[1px] bg-[#27c24c]" />
               Private
             </span>
             <span className="flex items-center gap-1.5 whitespace-nowrap">
-              <span className="h-2 w-2 rounded-full bg-indigo-400" />
+              <span className="h-2 w-2 rounded-[1px] bg-[#35c5f4]" />
               Public
             </span>
           </div>
         </div>
 
-        <svg
-          viewBox={`0 0 ${swarmW} ${swarmH}`}
-          className="w-full aspect-[460/195] overflow-visible"
-          role="img"
-          aria-label="Swarm saturation curve comparing private and public seeders"
-        >
-          {[0, 0.25, 0.5, 0.75, 1].map((t) => {
-            const val = t * maxSwarmY;
-            const y = swarmY(val);
-            return (
-              <g key={t}>
-                <line
-                  x1={padL}
-                  y1={y}
-                  x2={swarmW - padR}
-                  y2={y}
-                  stroke="#1e293b"
-                  strokeDasharray="3 3"
-                />
-                <text
-                  x={padL - 6}
-                  y={y + 3}
-                  textAnchor="end"
-                  className="fill-slate-500 text-[10px] font-mono"
-                >
-                  {Math.round(val)}
-                </text>
-              </g>
-            );
-          })}
+        <div className="p-3 bg-[#191919]">
+          <svg
+            viewBox={`0 0 ${swarmW} ${swarmH}`}
+            className="w-full aspect-[460/185] overflow-visible"
+            role="img"
+            aria-label="Swarm saturation curve comparing private and public seeders"
+          >
+            {[0, 0.25, 0.5, 0.75, 1].map((t) => {
+              const val = t * maxSwarmY;
+              const y = swarmY(val);
+              return (
+                <g key={t}>
+                  <line
+                    x1={padL}
+                    y1={y}
+                    x2={swarmW - padR}
+                    y2={y}
+                    stroke="#2a2a2a"
+                    strokeDasharray="2 2"
+                  />
+                  <text
+                    x={padL - 6}
+                    y={y + 3}
+                    textAnchor="end"
+                    className="fill-[#7c7c7c] text-[10px] font-mono"
+                  >
+                    {Math.round(val)}
+                  </text>
+                </g>
+              );
+            })}
 
-          {[0, 20, 40, 60, 80].map((s) => (
+            {[0, 20, 40, 60, 80].map((s) => (
+              <text
+                key={s}
+                x={swarmX(s)}
+                y={swarmH - 8}
+                textAnchor="middle"
+                className="fill-[#7c7c7c] text-[10px] font-mono"
+              >
+                {s}
+              </text>
+            ))}
+
+            <line
+              x1={swarmX(weights.minPublicSeeders)}
+              y1={padT}
+              x2={swarmX(weights.minPublicSeeders)}
+              y2={padT + plotH}
+              stroke="#ffc230"
+              strokeOpacity="0.5"
+              strokeDasharray="3 3"
+            />
+
+            <line
+              x1={k50PublicX}
+              y1={halfScoreY}
+              x2={k50PublicX}
+              y2={padT + plotH}
+              stroke="#35c5f4"
+              strokeOpacity="0.45"
+              strokeDasharray="2 2"
+            />
+            <rect
+              x={k50PublicX - 3}
+              y={halfScoreY - 3}
+              width="6"
+              height="6"
+              fill="#35c5f4"
+            />
             <text
-              key={s}
-              x={swarmX(s)}
-              y={swarmH - 8}
-              textAnchor="middle"
-              className="fill-slate-500 text-[10px] font-mono"
+              x={Math.min(k50PublicX + 7, swarmW - 72)}
+              y={halfScoreY + 13}
+              paintOrder="stroke"
+              stroke="#191919"
+              strokeWidth="3"
+              className="fill-[#35c5f4] text-[10px] font-mono"
             >
-              {s}
+              K50={weights.halfSatSeeders}
             </text>
-          ))}
 
-          <line
-            x1={swarmX(weights.minPublicSeeders)}
-            y1={padT}
-            x2={swarmX(weights.minPublicSeeders)}
-            y2={padT + plotH}
-            stroke="#f59e0b"
-            strokeOpacity="0.45"
-            strokeDasharray="4 3"
-          />
+            <path
+              d={publicPoints.join(' ')}
+              fill="none"
+              stroke="#35c5f4"
+              strokeWidth="2"
+            />
+            <path
+              d={privatePoints.join(' ')}
+              fill="none"
+              stroke="#27c24c"
+              strokeWidth="2.25"
+            />
 
-          <line
-            x1={k50PublicX}
-            y1={halfScoreY}
-            x2={k50PublicX}
-            y2={padT + plotH}
-            stroke="#6366f1"
-            strokeOpacity="0.4"
-            strokeDasharray="2 2"
-          />
-          <circle cx={k50PublicX} cy={halfScoreY} r="3.5" fill="#6366f1" />
-          <text
-            x={Math.min(k50PublicX + 6, swarmW - 75)}
-            y={halfScoreY - 6}
-            className="fill-indigo-300 text-[10px] font-mono"
-          >
-            K50={weights.halfSatSeeders}
-          </text>
-
-          <path
-            d={publicPoints.join(' ')}
-            fill="none"
-            stroke="#818cf8"
-            strokeWidth="2.25"
-            strokeLinecap="round"
-          />
-          <path
-            d={privatePoints.join(' ')}
-            fill="none"
-            stroke="#10b981"
-            strokeWidth="2.5"
-            strokeLinecap="round"
-          />
-
-          <text
-            x={swarmW / 2}
-            y={swarmH - 0}
-            textAnchor="middle"
-            className="fill-slate-500 text-[10px]"
-          >
-            Seeders
-          </text>
-        </svg>
+            <text
+              x={swarmW / 2}
+              y={swarmH}
+              textAnchor="middle"
+              className="fill-[#7c7c7c] text-[10px]"
+            >
+              Seeders
+            </text>
+          </svg>
+        </div>
       </div>
 
-      <div className="rounded-xl bg-slate-900 border border-slate-800 p-4 flex flex-col justify-between">
-        <div className="flex items-start justify-between gap-2 mb-3">
+      <div className="rounded-[3px] bg-[#202020] border border-[#323232] overflow-hidden">
+        <div className="px-3.5 py-2.5 bg-[#262626] border-b border-[#323232] flex items-center justify-between gap-2">
           <div className="min-w-0">
-            <h3 className="text-sm font-semibold text-slate-100 whitespace-nowrap">
-              Goldilocks Size Curve
+            <h3 className="text-[13px] font-semibold text-[#f0f0f0] whitespace-nowrap">
+              Goldilocks Bitrate Curve
             </h3>
-            <p className="text-xs text-slate-400 truncate">
+            <p className="text-[11px] text-[#9a9a9a] truncate">
               Sweet {weights.sweetSpotGbPerHr.toFixed(1)} GB/hr · HEVC {weights.hevcEfficiencyMult.toFixed(2)}x
             </p>
           </div>
-          <div className="flex items-center gap-2.5 text-[11px] text-slate-300 shrink-0 pt-0.5">
+          <div className="flex items-center gap-3 text-[11px] text-[#cccccc] shrink-0">
             <span className="flex items-center gap-1.5 whitespace-nowrap">
-              <span className="h-2 w-2 rounded-full bg-emerald-400" />
+              <span className="h-2 w-2 rounded-[1px] bg-[#35c5f4]" />
               x265
             </span>
             <span className="flex items-center gap-1.5 whitespace-nowrap">
-              <span className="h-2 w-2 rounded-full bg-slate-400" />
+              <span className="h-2 w-2 rounded-[1px] bg-[#ffc230]" />
               x264
             </span>
           </div>
         </div>
 
-        <svg
-          viewBox={`0 0 ${sizeW} ${sizeH}`}
-          className="w-full aspect-[460/195] overflow-visible"
-          role="img"
-          aria-label="Goldilocks bitrate curve comparing x265 and x264 GB per hour"
-        >
-          {[-20, 0, 20, 40].map((v) => {
-            if (v > maxSizeY || v < minSizeY) return null;
-            const y = sizeY(v);
-            return (
-              <g key={v}>
-                <line
-                  x1={padL}
-                  y1={y}
-                  x2={sizeW - padR}
-                  y2={y}
-                  stroke={v === 0 ? '#334155' : '#1e293b'}
-                  strokeDasharray={v === 0 ? undefined : '3 3'}
-                />
-                <text
-                  x={padL - 6}
-                  y={y + 3}
-                  textAnchor="end"
-                  className="fill-slate-500 text-[10px] font-mono"
-                >
-                  {v}
-                </text>
-              </g>
-            );
-          })}
+        <div className="p-3 bg-[#191919]">
+          <svg
+            viewBox={`0 0 ${sizeW} ${sizeH}`}
+            className="w-full aspect-[460/185] overflow-visible"
+            role="img"
+            aria-label="Goldilocks bitrate curve comparing x265 and x264 GB per hour"
+          >
+            {[-20, 0, 20, 40].map((v) => {
+              if (v > maxSizeY || v < minSizeY) return null;
+              const y = sizeY(v);
+              return (
+                <g key={v}>
+                  <line
+                    x1={padL}
+                    y1={y}
+                    x2={sizeW - padR}
+                    y2={y}
+                    stroke={v === 0 ? '#3e3e3e' : '#2a2a2a'}
+                    strokeDasharray={v === 0 ? undefined : '2 2'}
+                  />
+                  <text
+                    x={padL - 6}
+                    y={y + 3}
+                    textAnchor="end"
+                    className="fill-[#7c7c7c] text-[10px] font-mono"
+                  >
+                    {v}
+                  </text>
+                </g>
+              );
+            })}
 
-          {[0, 4, 8, 12, 16, 20, 24].map((g) => (
+            {[0, 4, 8, 12, 16, 20, 24].map((g) => (
+              <text
+                key={g}
+                x={sizeX(g)}
+                y={sizeH - 8}
+                textAnchor="middle"
+                className="fill-[#7c7c7c] text-[10px] font-mono"
+              >
+                {g}
+              </text>
+            ))}
+
+            <line
+              x1={floorX}
+              y1={padT}
+              x2={floorX}
+              y2={padT + plotH}
+              stroke="#f05050"
+              strokeOpacity="0.5"
+              strokeDasharray="3 3"
+            />
+
+            <line
+              x1={sweetX}
+              y1={padT}
+              x2={sweetX}
+              y2={padT + plotH}
+              stroke="#27c24c"
+              strokeOpacity="0.55"
+              strokeDasharray="3 3"
+            />
+            <rect
+              x={sweetX - 3}
+              y={sizeY(weights.sizeWeight) - 3}
+              width="6"
+              height="6"
+              fill="#27c24c"
+            />
             <text
-              key={g}
-              x={sizeX(g)}
-              y={sizeH - 8}
-              textAnchor="middle"
-              className="fill-slate-500 text-[10px] font-mono"
+              x={Math.min(sweetX + 7, sizeW - 90)}
+              y={padT + 10}
+              className="fill-[#27c24c] text-[10px] font-mono"
             >
-              {g}
+              Sweet {weights.sweetSpotGbPerHr.toFixed(1)}
             </text>
-          ))}
 
-          <line
-            x1={floorX}
-            y1={padT}
-            x2={floorX}
-            y2={padT + plotH}
-            stroke="#f43f5e"
-            strokeOpacity="0.45"
-            strokeDasharray="3 3"
-          />
+            <line
+              x1={padL}
+              y1={zeroY}
+              x2={sizeW - padR}
+              y2={zeroY}
+              stroke="#444444"
+              strokeWidth="1"
+            />
 
-          <line
-            x1={sweetX}
-            y1={padT}
-            x2={sweetX}
-            y2={padT + plotH}
-            stroke="#10b981"
-            strokeOpacity="0.55"
-            strokeDasharray="4 3"
-          />
-          <circle
-            cx={sweetX}
-            cy={sizeY(weights.sizeWeight)}
-            r="3.5"
-            fill="#10b981"
-          />
-          <text
-            x={Math.min(sweetX + 6, sizeW - 95)}
-            y={padT + 10}
-            className="fill-emerald-300 text-[10px] font-mono"
-          >
-            Sweet {weights.sweetSpotGbPerHr.toFixed(1)}
-          </text>
+            <path
+              d={x264Points.join(' ')}
+              fill="none"
+              stroke="#ffc230"
+              strokeWidth="1.75"
+              strokeDasharray="4 3"
+            />
+            <path
+              d={hevcPoints.join(' ')}
+              fill="none"
+              stroke="#35c5f4"
+              strokeWidth="2.25"
+            />
 
-          <line
-            x1={padL}
-            y1={zeroY}
-            x2={sizeW - padR}
-            y2={zeroY}
-            stroke="#334155"
-            strokeWidth="1"
-          />
-
-          <path
-            d={x264Points.join(' ')}
-            fill="none"
-            stroke="#94a3b8"
-            strokeWidth="2"
-            strokeDasharray="4 3"
-            strokeLinecap="round"
-          />
-          <path
-            d={hevcPoints.join(' ')}
-            fill="none"
-            stroke="#10b981"
-            strokeWidth="2.5"
-            strokeLinecap="round"
-          />
-
-          <text
-            x={sizeW / 2}
-            y={sizeH - 0}
-            textAnchor="middle"
-            className="fill-slate-500 text-[10px]"
-          >
-            GB / hour
-          </text>
-        </svg>
+            <text
+              x={sizeW / 2}
+              y={sizeH}
+              textAnchor="middle"
+              className="fill-[#7c7c7c] text-[10px]"
+            >
+              GB / hour
+            </text>
+          </svg>
+        </div>
       </div>
     </div>
   );

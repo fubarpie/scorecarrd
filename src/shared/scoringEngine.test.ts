@@ -195,3 +195,121 @@ test('title parsers and season runtime normalization work as specified', () => {
   );
   assert.equal(normalizeRuntimeMinutes(45, { fullSeason: false }), 45);
 });
+
+test('identity matching rejects wrong movies, wrong years, wrong series, and wrong seasons/episodes', () => {
+  const duneTarget = {
+    mediaType: 'movie' as const,
+    title: 'Dune: Part Two',
+    year: 2024,
+    externalId: 101,
+  };
+
+  // Correct match
+  assert.equal(
+    evaluateBatch(
+      [
+        {
+          ...baseCandidate,
+          id: 'ok',
+          title: 'Dune.Part.Two.2024.2160p.WEB-DL.x265-FLUX',
+          arrMovieId: 101,
+        },
+        {
+          ...baseCandidate,
+          id: 'wrong-movie',
+          title: 'Dune.2021.2160p.WEB-DL.x265-FLUX',
+          arrMovieId: 101,
+        },
+        {
+          ...baseCandidate,
+          id: 'spinoff',
+          title: 'Dune.Prophecy.2024.1080p.WEB-DL.x265-FLUX',
+          arrMovieId: 101,
+        },
+        {
+          ...baseCandidate,
+          id: 'wrong-id',
+          title: 'Dune.Part.Two.2024.1080p.WEB-DL.x265-FLUX',
+          arrMovieId: 999,
+        },
+        {
+          ...baseCandidate,
+          id: 'arr-rejected',
+          title: 'Dune.Part.Two.2024.1080p.WEB-DL.x265-FLUX',
+          arrRejections: ['Unknown Movie'],
+        },
+      ],
+      DEFAULT_WEIGHTS,
+      duneTarget
+    ).filter((r) => r.eligible).length,
+    1
+  );
+
+  // Series / Season / Episode mismatch
+  const andorTarget = {
+    mediaType: 'episode' as const,
+    title: 'Andor',
+    seriesId: 55,
+    seasonNumber: 1,
+    episodeNumber: 10,
+  };
+
+  const epResults = evaluateBatch(
+    [
+      {
+        ...baseCandidate,
+        id: 'ep-ok',
+        title: 'Andor.S01E10.One.Way.Out.1080p.DSNP.WEB-DL.x265-FLUX',
+        arrSeriesId: 55,
+      },
+      {
+        ...baseCandidate,
+        id: 'ep-wrong-ep',
+        title: 'Andor.S01E03.1080p.DSNP.WEB-DL.x265-FLUX',
+        arrSeriesId: 55,
+      },
+      {
+        ...baseCandidate,
+        id: 'ep-wrong-season',
+        title: 'Andor.S02E10.1080p.DSNP.WEB-DL.x265-FLUX',
+        arrSeriesId: 55,
+      },
+      {
+        ...baseCandidate,
+        id: 'ep-wrong-show',
+        title: 'The.Mandalorian.S01E10.1080p.DSNP.WEB-DL.x265-FLUX',
+        arrSeriesId: 55,
+      },
+    ],
+    DEFAULT_WEIGHTS,
+    andorTarget
+  );
+  assert.equal(epResults.filter((r) => r.eligible).length, 1);
+  assert.equal(epResults[0].candidate.id, 'ep-ok');
+
+  // Blade Runner 2049 (number in title) vs 1982 original
+  const brTarget = {
+    mediaType: 'movie' as const,
+    title: 'Blade Runner 2049',
+    year: 2017,
+  };
+  const brOk = evaluateRelease(
+    {
+      ...baseCandidate,
+      title: 'Blade.Runner.2049.2017.2160p.BluRay.x265-DON',
+    },
+    DEFAULT_WEIGHTS,
+    { target: brTarget }
+  );
+  assert.equal(brOk.eligible, true);
+
+  const brWrong = evaluateRelease(
+    {
+      ...baseCandidate,
+      title: 'Blade.Runner.1982.Final.Cut.2160p.BluRay.x265-DON',
+    },
+    DEFAULT_WEIGHTS,
+    { target: brTarget }
+  );
+  assert.equal(brWrong.eligible, false);
+});

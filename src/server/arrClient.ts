@@ -117,6 +117,7 @@ export async function fetchArrWanted(
 
         const runtime = Number(rec.runtime || 120) || 120;
         const year = Number(rec.year || 0);
+        const movieTitle = String(rec.title || `Movie #${movieId}`);
         items.push({
           id: `${instance.id}-movie-${movieId}`,
           instanceId: instance.id,
@@ -124,7 +125,8 @@ export async function fetchArrWanted(
           instanceType: 'radarr',
           mediaType: 'movie',
           externalId: movieId,
-          title: String(rec.title || `Movie #${movieId}`),
+          matchTitle: movieTitle,
+          title: movieTitle,
           subtitle: `${year || 'Movie'} · ${runtime} min · ${isCutoff ? 'Cutoff Unmet' : 'Missing'}`,
           year,
           runtimeMin: runtime,
@@ -166,7 +168,9 @@ export async function fetchArrWanted(
           externalId: episodeId,
           seriesId,
           seasonNumber,
+          episodeNumber,
           episodeCount: monitoredEpisodeCount,
+          matchTitle: seriesTitle,
           title: `${seriesTitle} — ${epLabel} ${String(rec.title || '')}`.trim(),
           subtitle: `${series.year || 'Series'} · ${runtime} min/ep (${monitoredEpisodeCount} eps in S${seasonNumber}) · ${isCutoff ? 'Cutoff Unmet' : 'Missing'}`,
           year: Number(series.year || 0),
@@ -223,6 +227,28 @@ export async function fetchArrReleases(
       : undefined,
     seasonNumber:
       r.seasonNumber !== undefined ? Number(r.seasonNumber) : undefined,
+    rejected: Boolean(r.rejected),
+    rejections: Array.isArray(r.rejections)
+      ? r.rejections.map(String)
+      : [],
+    movieId:
+      r.movieId === null || r.movieId === undefined
+        ? r.movieId === null
+          ? null
+          : undefined
+        : Number(r.movieId),
+    seriesId:
+      r.seriesId === null || r.seriesId === undefined
+        ? r.seriesId === null
+          ? null
+          : undefined
+        : Number(r.seriesId),
+    mappedTitle:
+      typeof r.movieTitle === 'string'
+        ? r.movieTitle
+        : typeof r.seriesTitle === 'string'
+          ? r.seriesTitle
+          : null,
   }));
 }
 

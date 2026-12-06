@@ -46,7 +46,7 @@ const SWARM_SLIDERS: SliderSpec[] = [
     min: 5,
     max: 80,
     step: 1,
-    hint: 'Effective seeders required to achieve 50% of Swarm Max Points.',
+    hint: 'Effective seeders required to reach 50% of Swarm Max Points.',
   },
   {
     key: 'privateMultiplier',
@@ -55,7 +55,7 @@ const SWARM_SLIDERS: SliderSpec[] = [
     max: 30,
     step: 1,
     unit: 'x',
-    hint: '1 private tracker peer equals N public peers in effective swarm.',
+    hint: '1 private peer equals N public peers in effective swarm.',
   },
   {
     key: 'privateTrustBonus',
@@ -73,7 +73,7 @@ const SWARM_SLIDERS: SliderSpec[] = [
     max: 20,
     step: 1,
     unit: 'pts',
-    hint: 'Ratio-economy bonus when private tracker release is Freeleech.',
+    hint: 'Ratio-economy bonus when private release is Freeleech.',
   },
   {
     key: 'minPublicSeeders',
@@ -101,8 +101,8 @@ const SIZE_SLIDERS: SliderSpec[] = [
     min: 1.5,
     max: 10.0,
     step: 0.1,
-    unit: 'GB/hr',
-    hint: 'Target bitrate footprint (~7.2 GB for a 2h movie at 3.6 GB/hr).',
+    unit: 'GB/h',
+    hint: 'Target bitrate footprint (~7.2 GB for a 2h movie at 3.6 GB/h).',
   },
   {
     key: 'bloatToleranceGbPerHr',
@@ -110,17 +110,17 @@ const SIZE_SLIDERS: SliderSpec[] = [
     min: 4,
     max: 30,
     step: 1,
-    unit: 'GB/hr',
-    hint: 'Soft rational decay tolerance above the sweet spot (higher = gentler decay).',
+    unit: 'GB/h',
+    hint: 'Soft rational decay slope above the sweet spot.',
   },
   {
     key: 'minQualityGbPerHr',
-    label: 'Min Quality Starvation Floor',
+    label: 'Starvation Quality Floor',
     min: 0.5,
     max: 3.0,
     step: 0.05,
-    unit: 'GB/hr',
-    hint: 'Codec-adjusted x264-equivalent floor before starvation penalty triggers.',
+    unit: 'GB/h',
+    hint: 'Codec-adjusted x264 floor before starvation penalty triggers.',
   },
   {
     key: 'hevcEfficiencyMult',
@@ -129,7 +129,7 @@ const SIZE_SLIDERS: SliderSpec[] = [
     max: 2.0,
     step: 0.05,
     unit: 'x',
-    hint: 'Visual density multiplier awarded to HEVC/x265 and AV1 encodes.',
+    hint: 'Visual density credit awarded to HEVC/x265 and AV1 encodes.',
   },
   {
     key: 'bonus2160p',
@@ -138,7 +138,7 @@ const SIZE_SLIDERS: SliderSpec[] = [
     max: 35,
     step: 1,
     unit: 'pts',
-    hint: 'Modest bonus so compact 4K beats 1080p while bloated 4K still yields.',
+    hint: 'Modest bonus so compact 4K beats 1080p while bloated 4K yields.',
   },
   {
     key: 'minGrabScore',
@@ -173,9 +173,8 @@ export function TunerView({
     [selectedScenarioId]
   );
 
-  // Custom torrent form state
   const [customTitle, setCustomTitle] = useState(
-    'Custom.Release.2024.2160p.WEB-DL.x265-GRP'
+    'Dune.Part.Two.2024.2160p.WEB-DL.x265-CUSTOM'
   );
   const [customIndexer, setCustomIndexer] = useState('Aither');
   const [customSizeGb, setCustomSizeGb] = useState(11.5);
@@ -196,8 +195,9 @@ export function TunerView({
   }, [activeScenario, customCandidates]);
 
   const rankedResults = useMemo(
-    () => evaluateBatch(combinedCandidates, draftWeights),
-    [combinedCandidates, draftWeights]
+    () =>
+      evaluateBatch(combinedCandidates, draftWeights, activeScenario.target),
+    [combinedCandidates, draftWeights, activeScenario.target]
   );
 
   const updateField = <K extends keyof UtilityWeights>(
@@ -211,7 +211,7 @@ export function TunerView({
     e.preventDefault();
     const newCandidate: ReleaseCandidate = {
       id: `custom-${Date.now()}`,
-      title: customTitle.trim() || 'Custom.Test.Release',
+      title: customTitle.trim() || `${activeScenario.target.title}.Release`,
       indexer: customIndexer.trim() || 'CustomIndexer',
       protocol: 'torrent',
       sizeGb: Math.max(0.2, Number(customSizeGb) || 1),
@@ -240,30 +240,59 @@ export function TunerView({
   };
 
   const renderSliderGroup = (title: string, specs: SliderSpec[]) => (
-    <div className="space-y-4">
-      <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-        {title}
-      </h3>
-      <div className="space-y-3.5">
+    <div className="rounded-[3px] bg-[#202020] border border-[#323232] overflow-hidden">
+      <div className="px-4 py-2.5 bg-[#262626] border-b border-[#323232]">
+        <h3 className="text-xs font-semibold uppercase tracking-wider text-[#d4d4d4]">
+          {title}
+        </h3>
+      </div>
+      <div className="p-4 space-y-4">
         {specs.map((spec) => {
           const val = Number(draftWeights[spec.key]);
-          const inputId = `slider-${spec.key}`;
+          const sliderId = `slider-${spec.key}`;
+          const numId = `num-${spec.key}`;
           return (
-            <div key={spec.key} className="space-y-1">
+            <div key={spec.key} className="space-y-1.5">
               <div className="flex items-center justify-between gap-2">
                 <label
-                  htmlFor={inputId}
-                  className="text-xs font-medium text-slate-200"
+                  htmlFor={sliderId}
+                  className="text-xs font-medium text-[#e0e0e0]"
                 >
                   {spec.label}
                 </label>
-                <span className="font-mono tabular-nums text-xs font-semibold text-emerald-400">
-                  {spec.step < 1 ? val.toFixed(2) : val}
-                  {spec.unit ? ` ${spec.unit}` : ''}
-                </span>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <input
+                    id={numId}
+                    type="number"
+                    aria-label={`${spec.label} numeric value`}
+                    min={spec.min}
+                    max={spec.max}
+                    step={spec.step}
+                    value={val}
+                    onChange={(e) => {
+                      const next = Number(e.target.value);
+                      if (Number.isFinite(next)) {
+                        const clamped = Math.min(
+                          spec.max,
+                          Math.max(spec.min, next)
+                        );
+                        updateField(
+                          spec.key,
+                          clamped as UtilityWeights[typeof spec.key]
+                        );
+                      }
+                    }}
+                    className="w-16 rounded-[2px] bg-[#151515] border border-[#383838] px-1.5 py-0.5 text-right font-mono tabular-nums text-xs text-[#35c5f4] focus:outline-none focus:border-[#35c5f4]"
+                  />
+                  {spec.unit && (
+                    <span className="font-mono text-[11px] text-[#888888] w-9">
+                      {spec.unit}
+                    </span>
+                  )}
+                </div>
               </div>
               <input
-                id={inputId}
+                id={sliderId}
                 type="range"
                 min={spec.min}
                 max={spec.max}
@@ -275,9 +304,9 @@ export function TunerView({
                     Number(e.target.value) as UtilityWeights[typeof spec.key]
                   )
                 }
-                className="scorecarrd-slider w-full"
+                className="arr-slider w-full"
               />
-              <p className="text-[11px] text-slate-400 leading-snug">
+              <p className="text-[11px] text-[#8a8a8a] leading-snug">
                 {spec.hint}
               </p>
             </div>
@@ -288,14 +317,14 @@ export function TunerView({
   );
 
   return (
-    <div className="space-y-5">
-      {/* Presets & Save Bar */}
-      <div className="rounded-xl bg-slate-900 border border-slate-800 p-4 flex flex-col xl:flex-row xl:items-center xl:justify-between gap-4">
-        <div className="space-y-1.5">
-          <div className="text-xs font-medium text-slate-400">
-            Utility Engine Profile Presets
-          </div>
+    <div className="space-y-4">
+      {/* Quality Profile Preset & Sync Toolbar */}
+      <div className="rounded-[3px] bg-[#202020] border border-[#323232] overflow-hidden">
+        <div className="px-4 py-3 bg-[#262626] flex flex-col xl:flex-row xl:items-center xl:justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs font-medium text-[#9a9a9a] mr-1">
+              Profiles:
+            </span>
             {UTILITY_PRESETS.map((preset) => {
               const isCurrent =
                 JSON.stringify(preset.weights) === JSON.stringify(draftWeights);
@@ -305,10 +334,10 @@ export function TunerView({
                   type="button"
                   onClick={() => onChangeDraft({ ...preset.weights })}
                   title={preset.description}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors whitespace-nowrap ${
+                  className={`px-3 py-1.5 rounded-[3px] text-xs font-medium border transition-colors whitespace-nowrap ${
                     isCurrent
-                      ? 'bg-indigo-500/20 border-indigo-500/50 text-indigo-200'
-                      : 'bg-slate-950 border-slate-800 text-slate-300 hover:bg-slate-800'
+                      ? 'bg-[#1a2b32] border-[#35c5f4] text-[#35c5f4]'
+                      : 'bg-[#1a1a1a] border-[#3a3a3a] text-[#d4d4d4] hover:bg-[#2d2d2d]'
                   }`}
                 >
                   {preset.name}
@@ -316,121 +345,122 @@ export function TunerView({
               );
             })}
           </div>
-        </div>
 
-        <div className="flex flex-wrap items-center gap-3 shrink-0">
-          {hasUnsavedChanges ? (
-            <span className="text-xs font-medium text-amber-300">
-              Unsaved slider adjustments
-            </span>
-          ) : (
-            <span className="text-xs text-slate-400">
-              Daemon synced with SQLite weights
-            </span>
-          )}
-          <button
-            type="button"
-            onClick={() => onChangeDraft({ ...DEFAULT_WEIGHTS })}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-800 bg-slate-950 text-xs font-medium text-slate-300 hover:bg-slate-800 transition-colors whitespace-nowrap"
-          >
-            <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-            Reset Defaults
-          </button>
-          <button
-            type="button"
-            onClick={() => onSaveWeights(draftWeights)}
-            disabled={saving || !hasUnsavedChanges}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold bg-emerald-500 text-slate-950 hover:bg-emerald-400 disabled:opacity-45 transition-colors whitespace-nowrap"
-          >
-            <Save className="h-3.5 w-3.5" aria-hidden="true" />
-            {saving ? 'Saving...' : 'Save & Apply to Daemon'}
-          </button>
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            {hasUnsavedChanges ? (
+              <span className="font-mono text-xs text-[#ffc230]">
+                Unsaved edits
+              </span>
+            ) : (
+              <span className="font-mono text-xs text-[#8a8a8a]">
+                Synced with SQLite
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={() => onChangeDraft({ ...DEFAULT_WEIGHTS })}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[3px] border border-[#3a3a3a] bg-[#1a1a1a] text-xs font-medium text-[#d4d4d4] hover:bg-[#2c2c2c] transition-colors whitespace-nowrap"
+            >
+              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+              Reset Defaults
+            </button>
+            <button
+              type="button"
+              onClick={() => onSaveWeights(draftWeights)}
+              disabled={saving || !hasUnsavedChanges}
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-[3px] text-xs font-semibold bg-[#27c24c] text-[#111111] hover:bg-[#34d45a] disabled:opacity-45 transition-colors whitespace-nowrap"
+            >
+              <Save className="h-3.5 w-3.5" aria-hidden="true" />
+              {saving ? 'Saving...' : 'Save & Apply'}
+            </button>
+          </div>
         </div>
       </div>
 
-      {/* Main 2-Column Tuner + Arena */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-        {/* Left Column: Sliders */}
-        <div className="lg:col-span-5 rounded-xl bg-slate-900 border border-slate-800 p-5 space-y-6">
+      {/* Main 2-Column Profile Settings + Curves/Sandbox */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+        {/* Left Column: Precision Settings */}
+        <div className="lg:col-span-5 xl:col-span-4 space-y-4">
           {renderSliderGroup('Swarm & Tracker Trust', SWARM_SLIDERS)}
+          {renderSliderGroup('Goldilocks Bitrate & Resolution', SIZE_SLIDERS)}
 
-          <div className="border-t border-slate-800 pt-5">
-            {renderSliderGroup('Goldilocks Bitrate & Resolution', SIZE_SLIDERS)}
-          </div>
+          <div className="rounded-[3px] bg-[#202020] border border-[#323232] overflow-hidden">
+            <div className="px-4 py-2.5 bg-[#262626] border-b border-[#323232]">
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-[#d4d4d4]">
+                Resolution Gates
+              </h3>
+            </div>
+            <div className="p-4 space-y-3">
+              <label className="flex items-start gap-2.5 text-xs text-[#d4d4d4] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={draftWeights.rejectBelow1080p}
+                  onChange={(e) =>
+                    updateField('rejectBelow1080p', e.target.checked)
+                  }
+                  className="mt-0.5 accent-[#35c5f4]"
+                />
+                <span>
+                  <span className="font-medium text-[#f0f0f0]">
+                    Reject Below 1080p
+                  </span>
+                  <span className="block text-[11px] text-[#8a8a8a]">
+                    Hard-reject 720p and SD releases when HD is expected.
+                  </span>
+                </span>
+              </label>
 
-          <div className="border-t border-slate-800 pt-4 space-y-3">
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-              Resolution Eligibility Gates
-            </h3>
-            <label className="flex items-start gap-2.5 text-xs text-slate-300 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={draftWeights.rejectBelow1080p}
-                onChange={(e) =>
-                  updateField('rejectBelow1080p', e.target.checked)
-                }
-                className="mt-0.5 accent-emerald-500"
-              />
-              <span>
-                <span className="font-medium text-slate-200">
-                  Reject Below 1080p
+              <label className="flex items-start gap-2.5 text-xs text-[#d4d4d4] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={draftWeights.allow720pFallback}
+                  onChange={(e) =>
+                    updateField('allow720pFallback', e.target.checked)
+                  }
+                  className="mt-0.5 accent-[#35c5f4]"
+                />
+                <span>
+                  <span className="font-medium text-[#f0f0f0]">
+                    Allow 720p Emergency Fallback (-45 pts)
+                  </span>
+                  <span className="block text-[11px] text-[#8a8a8a]">
+                    Permits 720p with a -45 penalty only when zero eligible 1080p+ torrents exist.
+                  </span>
                 </span>
-                <span className="block text-[11px] text-slate-400">
-                  Hard-reject 720p and SD releases when HD is expected.
-                </span>
-              </span>
-            </label>
-
-            <label className="flex items-start gap-2.5 text-xs text-slate-300 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={draftWeights.allow720pFallback}
-                onChange={(e) =>
-                  updateField('allow720pFallback', e.target.checked)
-                }
-                className="mt-0.5 accent-emerald-500"
-              />
-              <span>
-                <span className="font-medium text-slate-200">
-                  Allow 720p Emergency Fallback (-45 pts)
-                </span>
-                <span className="block text-[11px] text-slate-400">
-                  Only permits 720p with a -45 penalty when zero eligible 1080p+ torrents exist.
-                </span>
-              </span>
-            </label>
+              </label>
+            </div>
           </div>
         </div>
 
-        {/* Right Column: Live Dual SVG Curves + Sandbox Arena */}
-        <div className="lg:col-span-7 space-y-5">
+        {/* Right Column: Live Dual Engineering Plots + Sandbox Matrix */}
+        <div className="lg:col-span-7 xl:col-span-8 space-y-4">
           <UtilityCharts weights={draftWeights} />
 
           <section
             aria-label="Interactive Sandbox Arena"
-            className="rounded-xl bg-slate-900 border border-slate-800"
+            className="rounded-[3px] bg-[#202020] border border-[#323232] overflow-hidden"
           >
-            <div className="p-4 border-b border-slate-800 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div className="px-4 py-2.5 bg-[#262626] border-b border-[#323232] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
               <div>
-                <h2 className="font-display text-base font-semibold text-slate-100">
-                  Sandbox Arena
+                <h2 className="font-display text-sm font-semibold text-[#f0f0f0]">
+                  Sandbox Evaluation Matrix
                 </h2>
-                <p className="text-xs text-slate-400">
+                <p className="text-[11px] text-[#9a9a9a]">
                   {activeScenario.subtitle}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setShowCustomForm((v) => !v)}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-700 bg-slate-800 text-xs font-medium text-slate-200 hover:bg-slate-700 transition-colors whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-[3px] border border-[#3a3a3a] bg-[#1a1a1a] text-xs font-medium text-[#e0e0e0] hover:bg-[#2d2d2d] transition-colors whitespace-nowrap shrink-0"
               >
                 <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                Add Custom Torrent
+                Add Custom Release
               </button>
             </div>
 
             {/* Scenario Tabs */}
-            <div className="px-4 py-3 border-b border-slate-800 flex flex-wrap items-center gap-2 bg-slate-950/50">
+            <div className="px-4 py-2 border-b border-[#323232] flex flex-wrap items-center gap-1.5 bg-[#1b1b1b]">
               {SANDBOX_SCENARIOS.map((sc) => {
                 const active = sc.id === activeScenario.id;
                 return (
@@ -438,10 +468,10 @@ export function TunerView({
                     key={sc.id}
                     type="button"
                     onClick={() => setSelectedScenarioId(sc.id)}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap ${
+                    className={`px-2.5 py-1 rounded-[2px] text-xs font-medium transition-colors whitespace-nowrap ${
                       active
-                        ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
-                        : 'text-slate-300 hover:bg-slate-800 border border-transparent'
+                        ? 'bg-[#1a2b32] text-[#35c5f4] border border-[#35c5f4]/60'
+                        : 'text-[#b5b5b5] hover:bg-[#292929] border border-transparent'
                     }`}
                   >
                     {sc.name}
@@ -453,12 +483,12 @@ export function TunerView({
             {showCustomForm && (
               <form
                 onSubmit={handleAddCustom}
-                className="p-4 border-b border-slate-800 bg-slate-950/70 grid grid-cols-1 sm:grid-cols-3 gap-3"
+                className="p-4 border-b border-[#323232] bg-[#181818] grid grid-cols-1 sm:grid-cols-3 gap-3"
               >
                 <div className="sm:col-span-2">
                   <label
                     htmlFor="custom-title"
-                    className="block text-[11px] text-slate-400 mb-1"
+                    className="block text-[11px] text-[#9a9a9a] mb-1"
                   >
                     Release Title
                   </label>
@@ -467,14 +497,14 @@ export function TunerView({
                     type="text"
                     value={customTitle}
                     onChange={(e) => setCustomTitle(e.target.value)}
-                    className="w-full rounded-lg bg-slate-900 border border-slate-800 px-3 py-1.5 text-xs font-mono text-slate-100"
+                    className="w-full rounded-[2px] bg-[#121212] border border-[#3a3a3a] px-2.5 py-1.5 text-xs font-mono text-[#f0f0f0]"
                     required
                   />
                 </div>
                 <div>
                   <label
                     htmlFor="custom-indexer"
-                    className="block text-[11px] text-slate-400 mb-1"
+                    className="block text-[11px] text-[#9a9a9a] mb-1"
                   >
                     Indexer
                   </label>
@@ -483,14 +513,14 @@ export function TunerView({
                     type="text"
                     value={customIndexer}
                     onChange={(e) => setCustomIndexer(e.target.value)}
-                    className="w-full rounded-lg bg-slate-900 border border-slate-800 px-3 py-1.5 text-xs text-slate-100"
+                    className="w-full rounded-[2px] bg-[#121212] border border-[#3a3a3a] px-2.5 py-1.5 text-xs text-[#f0f0f0]"
                     required
                   />
                 </div>
                 <div>
                   <label
                     htmlFor="custom-size"
-                    className="block text-[11px] text-slate-400 mb-1"
+                    className="block text-[11px] text-[#9a9a9a] mb-1"
                   >
                     Size (GB)
                   </label>
@@ -501,13 +531,13 @@ export function TunerView({
                     min="0.2"
                     value={customSizeGb}
                     onChange={(e) => setCustomSizeGb(Number(e.target.value))}
-                    className="w-full rounded-lg bg-slate-900 border border-slate-800 px-3 py-1.5 text-xs font-mono text-slate-100"
+                    className="w-full rounded-[2px] bg-[#121212] border border-[#3a3a3a] px-2.5 py-1.5 text-xs font-mono text-[#f0f0f0]"
                   />
                 </div>
                 <div>
                   <label
                     htmlFor="custom-seeders"
-                    className="block text-[11px] text-slate-400 mb-1"
+                    className="block text-[11px] text-[#9a9a9a] mb-1"
                   >
                     Seeders
                   </label>
@@ -517,13 +547,13 @@ export function TunerView({
                     min="0"
                     value={customSeeders}
                     onChange={(e) => setCustomSeeders(Number(e.target.value))}
-                    className="w-full rounded-lg bg-slate-900 border border-slate-800 px-3 py-1.5 text-xs font-mono text-slate-100"
+                    className="w-full rounded-[2px] bg-[#121212] border border-[#3a3a3a] px-2.5 py-1.5 text-xs font-mono text-[#f0f0f0]"
                   />
                 </div>
                 <div>
                   <label
                     htmlFor="custom-cf"
-                    className="block text-[11px] text-slate-400 mb-1"
+                    className="block text-[11px] text-[#9a9a9a] mb-1"
                   >
                     *arr CF Score
                   </label>
@@ -532,13 +562,13 @@ export function TunerView({
                     type="number"
                     value={customCf}
                     onChange={(e) => setCustomCf(Number(e.target.value))}
-                    className="w-full rounded-lg bg-slate-900 border border-slate-800 px-3 py-1.5 text-xs font-mono text-slate-100"
+                    className="w-full rounded-[2px] bg-[#121212] border border-[#3a3a3a] px-2.5 py-1.5 text-xs font-mono text-[#f0f0f0]"
                   />
                 </div>
                 <div>
                   <label
                     htmlFor="custom-res"
-                    className="block text-[11px] text-slate-400 mb-1"
+                    className="block text-[11px] text-[#9a9a9a] mb-1"
                   >
                     Resolution
                   </label>
@@ -550,7 +580,7 @@ export function TunerView({
                         Number(e.target.value) as ReleaseResolution
                       )
                     }
-                    className="w-full rounded-lg bg-slate-900 border border-slate-800 px-3 py-1.5 text-xs text-slate-100"
+                    className="w-full rounded-[2px] bg-[#121212] border border-[#3a3a3a] px-2.5 py-1.5 text-xs text-[#f0f0f0]"
                   >
                     <option value={2160}>2160p (4K)</option>
                     <option value={1080}>1080p</option>
@@ -561,7 +591,7 @@ export function TunerView({
                 <div>
                   <label
                     htmlFor="custom-codec"
-                    className="block text-[11px] text-slate-400 mb-1"
+                    className="block text-[11px] text-[#9a9a9a] mb-1"
                   >
                     Codec
                   </label>
@@ -571,7 +601,7 @@ export function TunerView({
                     onChange={(e) =>
                       setCustomCodec(e.target.value as VideoCodec)
                     }
-                    className="w-full rounded-lg bg-slate-900 border border-slate-800 px-3 py-1.5 text-xs text-slate-100"
+                    className="w-full rounded-[2px] bg-[#121212] border border-[#3a3a3a] px-2.5 py-1.5 text-xs text-[#f0f0f0]"
                   >
                     <option value="hevc">HEVC / x265</option>
                     <option value="av1">AV1</option>
@@ -579,21 +609,21 @@ export function TunerView({
                   </select>
                 </div>
                 <div className="flex items-center gap-4 pt-4">
-                  <label className="inline-flex items-center gap-1.5 text-xs text-slate-300 cursor-pointer">
+                  <label className="inline-flex items-center gap-1.5 text-xs text-[#d4d4d4] cursor-pointer">
                     <input
                       type="checkbox"
                       checked={customPrivate}
                       onChange={(e) => setCustomPrivate(e.target.checked)}
-                      className="accent-emerald-500"
+                      className="accent-[#35c5f4]"
                     />
                     Private
                   </label>
-                  <label className="inline-flex items-center gap-1.5 text-xs text-slate-300 cursor-pointer">
+                  <label className="inline-flex items-center gap-1.5 text-xs text-[#d4d4d4] cursor-pointer">
                     <input
                       type="checkbox"
                       checked={customFreeleech}
                       onChange={(e) => setCustomFreeleech(e.target.checked)}
-                      className="accent-emerald-500"
+                      className="accent-[#35c5f4]"
                     />
                     Freeleech
                   </label>
@@ -602,13 +632,13 @@ export function TunerView({
                   <button
                     type="button"
                     onClick={() => setShowCustomForm(false)}
-                    className="px-3 py-1.5 rounded-lg text-xs text-slate-300 hover:bg-slate-800"
+                    className="px-3 py-1.5 rounded-[3px] text-xs text-[#cccccc] hover:bg-[#2a2a2a]"
                   >
                     Cancel
                   </button>
                   <button
                     type="submit"
-                    className="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-emerald-500 text-slate-950 hover:bg-emerald-400"
+                    className="px-3.5 py-1.5 rounded-[3px] text-xs font-semibold bg-[#35c5f4] text-[#111111] hover:bg-[#5cd0f7]"
                   >
                     Add to Scenario
                   </button>
@@ -616,137 +646,123 @@ export function TunerView({
               </form>
             )}
 
-            {/* Ranked Sandbox Candidates */}
-            <div className="divide-y divide-slate-800">
-              {rankedResults.map((res, idx) => {
-                const isWinner =
-                  idx === 0 && res.eligible && res.meetsGrabThreshold;
-                const isCustom = res.candidate.id.startsWith('custom-');
-                return (
-                  <div
-                    key={res.candidate.id}
-                    className={`p-4 transition-colors ${
-                      isWinner ? 'bg-emerald-500/5' : ''
-                    }`}
-                  >
-                    <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
-                      <div className="space-y-1 min-w-0">
-                        <div className="flex flex-wrap items-center gap-2 text-xs">
-                          <span className="font-mono tabular-nums font-bold text-slate-400">
-                            #{idx + 1}
-                          </span>
-                          {isWinner && (
-                            <span className="text-emerald-400 font-semibold">
-                              Daemon Winner
+            {/* Dense Ranked Sandbox Matrix */}
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-[11px] border-collapse">
+                <thead className="bg-[#1b1b1b] border-b border-[#323232] text-[#9a9a9a]">
+                  <tr>
+                    <th className="py-2 pl-3 pr-1.5 font-medium w-6">#</th>
+                    <th className="py-2 px-1.5 font-medium">Release</th>
+                    <th className="py-2 px-1.5 font-medium text-right">Size</th>
+                    <th className="py-2 px-1.5 font-medium text-right">Seeds</th>
+                    <th className="py-2 px-1.5 font-medium text-right">CF</th>
+                    <th className="py-2 px-1.5 font-medium text-right">Swarm</th>
+                    <th className="py-2 px-1.5 font-medium text-right">Trk</th>
+                    <th className="py-2 px-1.5 font-medium text-right">SizeSc</th>
+                    <th className="py-2 px-1.5 font-medium text-right">Res</th>
+                    <th className="py-2 pl-1.5 pr-3 font-medium text-right">Total</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#2b2b2b]">
+                  {rankedResults.map((res, idx) => {
+                    const isWinner =
+                      idx === 0 && res.eligible && res.meetsGrabThreshold;
+                    const isCustom = res.candidate.id.startsWith('custom-');
+                    return (
+                      <tr
+                        key={res.candidate.id}
+                        className={
+                          isWinner
+                            ? 'bg-[#1a2b20]/65'
+                            : 'hover:bg-[#262626]'
+                        }
+                      >
+                        <td className="py-2.5 pl-3 pr-1.5 font-mono tabular-nums text-[#8a8a8a] align-top">
+                          {idx + 1}
+                        </td>
+                        <td className="py-2.5 px-1.5 max-w-[205px]">
+                          <div className="flex items-center gap-1.5">
+                            {isWinner && (
+                              <span className="font-mono text-[10px] font-bold uppercase text-[#27c24c] shrink-0">
+                                [WIN]
+                              </span>
+                            )}
+                            <span className="font-mono text-[11px] text-[#f0f0f0] truncate">
+                              {res.candidate.title}
                             </span>
-                          )}
-                          {!res.eligible && (
-                            <span className="text-rose-400 font-medium">
+                            {isCustom && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  removeCustomCandidate(res.candidate.id)
+                                }
+                                aria-label={`Remove custom torrent ${res.candidate.title}`}
+                                className="p-0.5 text-[#8a8a8a] hover:text-[#f05050] shrink-0"
+                              >
+                                <Trash2 className="h-3 w-3" />
+                              </button>
+                            )}
+                          </div>
+                          <div className="text-[11px] text-[#9a9a9a] mt-0.5 truncate">
+                            {res.candidate.indexer} ·{' '}
+                            {res.candidate.isPrivate ? 'Priv' : 'Pub'}
+                            {res.candidate.freeleech ? ' · FL' : ''} ·{' '}
+                            {res.candidate.resolution}p{' '}
+                            {res.candidate.codec.toUpperCase()} ·{' '}
+                            {res.breakdown.gbPerHr.toFixed(2)} GB/h
+                          </div>
+                          {!res.eligible && res.rejectReason && (
+                            <div className="text-[11px] text-[#f05050] mt-0.5 whitespace-normal break-words">
                               {res.rejectReason}
-                            </span>
+                            </div>
                           )}
                           {res.eligible && !res.meetsGrabThreshold && (
-                            <span className="text-amber-400 font-medium">
+                            <div className="text-[11px] text-[#ffc230] mt-0.5">
                               Below minGrabScore ({draftWeights.minGrabScore})
+                            </div>
+                          )}
+                        </td>
+                        <td className="py-2.5 px-1.5 text-right font-mono tabular-nums text-[#cccccc] whitespace-nowrap">
+                          {res.candidate.sizeGb.toFixed(1)}G
+                        </td>
+                        <td className="py-2.5 px-1.5 text-right font-mono tabular-nums text-[#cccccc]">
+                          {res.candidate.seeders}
+                        </td>
+                        <td className="py-2.5 px-1.5 text-right font-mono tabular-nums text-[#9a9a9a]">
+                          {res.candidate.customFormatScore ?? 0}
+                        </td>
+                        <td className="py-2.5 px-1.5 text-right font-mono tabular-nums text-[#cccccc]">
+                          {res.eligible ? res.breakdown.swarmScore.toFixed(1) : '—'}
+                        </td>
+                        <td className="py-2.5 px-1.5 text-right font-mono tabular-nums text-[#cccccc]">
+                          {res.eligible ? res.breakdown.trackerScore.toFixed(1) : '—'}
+                        </td>
+                        <td className="py-2.5 px-1.5 text-right font-mono tabular-nums text-[#cccccc]">
+                          {res.eligible ? res.breakdown.sizeScore.toFixed(1) : '—'}
+                        </td>
+                        <td className="py-2.5 px-1.5 text-right font-mono tabular-nums text-[#cccccc]">
+                          {res.eligible ? res.breakdown.resScore.toFixed(1) : '—'}
+                        </td>
+                        <td className="py-2.5 pl-1.5 pr-3 text-right font-mono tabular-nums font-bold whitespace-nowrap">
+                          {res.eligible ? (
+                            <span
+                              className={
+                                isWinner ? 'text-[#27c24c]' : 'text-[#f0f0f0]'
+                              }
+                            >
+                              {res.totalScore.toFixed(1)}
+                            </span>
+                          ) : (
+                            <span className="text-[#f05050] font-medium">
+                              Rej
                             </span>
                           )}
-                        </div>
-
-                        <div className="font-mono text-xs text-slate-100 break-all">
-                          {res.candidate.title}
-                        </div>
-
-                        <div className="flex flex-wrap items-center gap-2 text-xs text-slate-400">
-                          <span className="text-slate-300">
-                            {res.candidate.indexer}
-                          </span>
-                          <span aria-hidden="true">·</span>
-                          <span>
-                            {res.candidate.isPrivate ? 'Private' : 'Public'}
-                            {res.candidate.freeleech ? ' · Freeleech' : ''}
-                          </span>
-                          <span aria-hidden="true">·</span>
-                          <span className="font-mono tabular-nums">
-                            {res.candidate.resolution}p {res.candidate.codec.toUpperCase()}
-                          </span>
-                          <span aria-hidden="true">·</span>
-                          <span className="font-mono tabular-nums">
-                            {res.candidate.sizeGb.toFixed(1)} GB ({res.breakdown.gbPerHr.toFixed(2)} GB/hr)
-                          </span>
-                          <span aria-hidden="true">·</span>
-                          <span className="font-mono tabular-nums">
-                            {res.candidate.seeders} seeders
-                          </span>
-                          <span aria-hidden="true">·</span>
-                          <span className="font-mono tabular-nums">
-                            Native CF: {res.candidate.customFormatScore ?? 0}
-                          </span>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center gap-4 shrink-0">
-                        {res.eligible ? (
-                          <div className="flex items-center gap-3 font-mono tabular-nums text-xs">
-                            <div className="text-right">
-                              <div className="text-[10px] text-slate-500">Swarm</div>
-                              <div className="text-slate-200">
-                                {res.breakdown.swarmScore.toFixed(1)}
-                              </div>
-                            </div>
-                            <div className="text-right">
-                              <div className="text-[10px] text-slate-500">Trk</div>
-                              <div className="text-slate-200">
-                                {res.breakdown.trackerScore.toFixed(1)}
-                              </div>
-                            </div>
-                            <div className="text-right">
-                              <div className="text-[10px] text-slate-500">Size</div>
-                              <div className="text-slate-200">
-                                {res.breakdown.sizeScore.toFixed(1)}
-                              </div>
-                            </div>
-                            <div className="text-right">
-                              <div className="text-[10px] text-slate-500">Res</div>
-                              <div className="text-slate-200">
-                                {res.breakdown.resScore.toFixed(1)}
-                              </div>
-                            </div>
-                            <div className="text-right pl-2 border-l border-slate-800">
-                              <div className="text-[10px] text-slate-500">Total</div>
-                              <div
-                                className={`text-sm font-bold ${
-                                  isWinner
-                                    ? 'text-emerald-400'
-                                    : 'text-slate-100'
-                                }`}
-                              >
-                                {res.totalScore.toFixed(1)}
-                              </div>
-                            </div>
-                          </div>
-                        ) : (
-                          <span className="font-mono text-xs text-rose-400">
-                            Excluded
-                          </span>
-                        )}
-
-                        {isCustom && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              removeCustomCandidate(res.candidate.id)
-                            }
-                            aria-label={`Remove custom torrent ${res.candidate.title}`}
-                            className="p-1.5 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-slate-800"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
             </div>
           </section>
         </div>

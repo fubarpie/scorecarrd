@@ -32,7 +32,6 @@ export function ConnectionsView({
   const [loading, setLoading] = useState(true);
   const [syncingIndexers, setSyncingIndexers] = useState(false);
 
-  // Add / Edit form state
   const [editingId, setEditingId] = useState<number | null>(null);
   const [formType, setFormType] = useState<ArrType>('radarr');
   const [formName, setFormName] = useState('');
@@ -210,49 +209,42 @@ export function ConnectionsView({
   const allDisplayedInstances = [...instances, ...mockInstances];
 
   return (
-    <div className="space-y-6">
-      {/* Setup Banner */}
-      <div className="rounded-xl bg-amber-500/10 border border-amber-500/30 p-4 flex items-start gap-3">
+    <div className="space-y-4">
+      {/* Configuration Notice */}
+      <div className="rounded-[3px] bg-[#252116] border border-[#685221] px-4 py-3 flex items-start gap-3">
         <AlertTriangle
-          className="h-5 w-5 text-amber-300 shrink-0 mt-0.5"
+          className="h-4 w-4 text-[#ffc230] shrink-0 mt-0.5"
           aria-hidden="true"
         />
-        <div className="space-y-1 text-xs">
-          <div className="font-semibold text-amber-200">
-            Important Radarr / Sonarr Indexer Configuration Before Leaving Dry-Run Mode
+        <div className="space-y-0.5 text-xs">
+          <div className="font-semibold text-[#ffe08a]">
+            Radarr / Sonarr Indexer Configuration Before Leaving Dry-Run Mode
           </div>
-          <p className="text-amber-100/80 leading-relaxed">
-            Once you switch Scorecarrd from Dry-Run to Live Grab, disable{' '}
-            <span className="font-semibold text-amber-100">
-              Automatic Search
-            </span>{' '}
-            and <span className="font-semibold text-amber-100">RSS Sync</span>{' '}
-            on your indexers inside Radarr and Sonarr while keeping{' '}
-            <span className="font-semibold text-amber-100">
-              Interactive Search
-            </span>{' '}
-            enabled. This prevents Radarr/Sonarr from grabbing inferior waterfall releases before Scorecarrd evaluates them.
+          <p className="text-[#d9c896] leading-relaxed">
+            Disable <span className="font-semibold text-[#fff1c7]">Automatic Search</span> and{' '}
+            <span className="font-semibold text-[#fff1c7]">RSS Sync</span> on indexers inside Radarr and Sonarr while keeping{' '}
+            <span className="font-semibold text-[#fff1c7]">Interactive Search</span> enabled so Scorecarrd controls release selection.
           </p>
         </div>
       </div>
 
-      {/* Demo Mock *arr Mode Card */}
-      <div className="rounded-xl bg-slate-900 border border-slate-800 p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div className="space-y-1">
-          <div className="flex items-center gap-2">
-            <h2 className="font-display text-base font-semibold text-slate-100">
+      {/* Demo Mock *arr Mode Strip */}
+      <div className="rounded-[3px] bg-[#202020] border border-[#323232] px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div className="space-y-0.5">
+          <div className="flex items-center gap-2.5">
+            <h2 className="font-display text-sm font-semibold text-[#f0f0f0]">
               Demo Mock *arr Mode
             </h2>
             <span
-              className={`text-xs font-medium ${
-                demoMode ? 'text-emerald-400' : 'text-slate-400'
+              className={`font-mono text-[11px] font-semibold ${
+                demoMode ? 'text-[#27c24c]' : 'text-[#888888]'
               }`}
             >
-              {demoMode ? 'Active' : 'Disabled'}
+              {demoMode ? 'ACTIVE' : 'DISABLED'}
             </span>
           </div>
-          <p className="text-xs text-slate-400 max-w-2xl">
-            Simulates a connected Radarr v3 and Sonarr v4 instance with realistic indexers (BeyondHD, PTP, BTN, TorrentLeech, 1337x) and Wanted queues so you can test Interactive Search and Dry-Run daemon scans without local *arr containers.
+          <p className="text-xs text-[#9a9a9a] max-w-2xl">
+            Simulates Radarr v3 & Sonarr v4 queues with BeyondHD, PTP, BTN, TorrentLeech, and 1337x for testing without local containers.
           </p>
         </div>
         <button
@@ -260,210 +252,215 @@ export function ConnectionsView({
           role="switch"
           aria-checked={demoMode}
           onClick={() => onToggleDemoMode(!demoMode)}
-          className={`px-4 py-2 rounded-lg text-xs font-semibold border transition-colors whitespace-nowrap shrink-0 ${
+          className={`px-3.5 py-1.5 rounded-[3px] text-xs font-semibold border transition-colors whitespace-nowrap shrink-0 ${
             demoMode
-              ? 'bg-emerald-500 text-slate-950 border-emerald-400 hover:bg-emerald-400'
-              : 'bg-slate-800 text-slate-200 border-slate-700 hover:bg-slate-700'
+              ? 'bg-[#27c24c] text-[#111111] border-[#27c24c] hover:bg-[#34d45a]'
+              : 'bg-[#262626] text-[#e0e0e0] border-[#3d3d3d] hover:bg-[#323232]'
           }`}
         >
           {demoMode ? 'Disable Demo *arr Mode' : 'Enable Demo *arr Mode'}
         </button>
       </div>
 
-      {/* Instances Grid: Form + Connected List */}
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
+      {/* Instances Grid: Form + Configured Connections */}
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-start">
         {/* Add/Edit Form */}
         <form
           onSubmit={handleSubmit}
-          className="xl:col-span-5 rounded-xl bg-slate-900 border border-slate-800 p-5 space-y-4"
+          className="xl:col-span-5 rounded-[3px] bg-[#202020] border border-[#323232] overflow-hidden"
         >
-          <div className="flex items-center justify-between">
-            <h2 className="font-display text-base font-semibold text-slate-100">
-              {editingId ? 'Edit *arr Instance' : 'Add Radarr / Sonarr Instance'}
+          <div className="px-4 py-2.5 bg-[#262626] border-b border-[#323232] flex items-center justify-between">
+            <h2 className="font-display text-sm font-semibold text-[#f0f0f0]">
+              {editingId ? 'Edit *arr Connection' : 'Add Radarr / Sonarr Instance'}
             </h2>
             {editingId && (
               <button
                 type="button"
                 onClick={resetForm}
-                className="text-xs text-slate-400 hover:text-slate-200"
+                className="text-xs text-[#9a9a9a] hover:text-[#ffffff]"
               >
-                Cancel Edit
+                Cancel
               </button>
             )}
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label
-                htmlFor="arr-type"
-                className="block text-xs text-slate-300 mb-1"
-              >
-                Application
-              </label>
-              <select
-                id="arr-type"
-                value={formType}
-                onChange={(e) => setFormType(e.target.value as ArrType)}
-                className="w-full rounded-lg bg-slate-950 border border-slate-800 px-3 py-2 text-xs text-slate-100"
-              >
-                <option value="radarr">Radarr (v3+)</option>
-                <option value="sonarr">Sonarr (v4)</option>
-              </select>
+          <div className="p-4 space-y-3.5">
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label
+                  htmlFor="arr-type"
+                  className="block text-xs text-[#cccccc] mb-1"
+                >
+                  Application
+                </label>
+                <select
+                  id="arr-type"
+                  value={formType}
+                  onChange={(e) => setFormType(e.target.value as ArrType)}
+                  className="w-full rounded-[2px] bg-[#151515] border border-[#3a3a3a] px-2.5 py-1.5 text-xs text-[#f0f0f0] focus:outline-none focus:border-[#35c5f4]"
+                >
+                  <option value="radarr">Radarr (v3+)</option>
+                  <option value="sonarr">Sonarr (v4)</option>
+                </select>
+              </div>
+              <div>
+                <label
+                  htmlFor="arr-name"
+                  className="block text-xs text-[#cccccc] mb-1"
+                >
+                  Instance Name
+                </label>
+                <input
+                  id="arr-name"
+                  type="text"
+                  value={formName}
+                  onChange={(e) => setFormName(e.target.value)}
+                  placeholder="e.g., Radarr 4K"
+                  required
+                  className="w-full rounded-[2px] bg-[#151515] border border-[#3a3a3a] px-2.5 py-1.5 text-xs text-[#f0f0f0] placeholder:text-[#666666] focus:outline-none focus:border-[#35c5f4]"
+                />
+              </div>
             </div>
+
             <div>
               <label
-                htmlFor="arr-name"
-                className="block text-xs text-slate-300 mb-1"
+                htmlFor="arr-url"
+                className="block text-xs text-[#cccccc] mb-1"
               >
-                Instance Name
+                Base URL
               </label>
               <input
-                id="arr-name"
-                type="text"
-                value={formName}
-                onChange={(e) => setFormName(e.target.value)}
-                placeholder="e.g., Radarr 4K"
+                id="arr-url"
+                type="url"
+                value={formBaseUrl}
+                onChange={(e) => setFormBaseUrl(e.target.value)}
+                placeholder="http://radarr:7878"
                 required
-                className="w-full rounded-lg bg-slate-950 border border-slate-800 px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500"
+                className="w-full rounded-[2px] bg-[#151515] border border-[#3a3a3a] px-2.5 py-1.5 text-xs font-mono text-[#f0f0f0] placeholder:text-[#666666] focus:outline-none focus:border-[#35c5f4]"
               />
             </div>
-          </div>
 
-          <div>
-            <label
-              htmlFor="arr-url"
-              className="block text-xs text-slate-300 mb-1"
-            >
-              Base URL
-            </label>
-            <input
-              id="arr-url"
-              type="url"
-              value={formBaseUrl}
-              onChange={(e) => setFormBaseUrl(e.target.value)}
-              placeholder="http://radarr:7878"
-              required
-              className="w-full rounded-lg bg-slate-950 border border-slate-800 px-3 py-2 text-xs font-mono text-slate-100 placeholder:text-slate-500"
-            />
-          </div>
-
-          <div>
-            <label
-              htmlFor="arr-key"
-              className="block text-xs text-slate-300 mb-1"
-            >
-              API Key
-            </label>
-            <input
-              id="arr-key"
-              type="password"
-              value={formApiKey}
-              onChange={(e) => setFormApiKey(e.target.value)}
-              placeholder="Paste *arr Settings -> General API Key"
-              required={!editingId}
-              className="w-full rounded-lg bg-slate-950 border border-slate-800 px-3 py-2 text-xs font-mono text-slate-100 placeholder:text-slate-500"
-            />
-          </div>
-
-          <label className="inline-flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={formEnabled}
-              onChange={(e) => setFormEnabled(e.target.checked)}
-              className="accent-emerald-500"
-            />
-            Enable background daemon polling for this instance
-          </label>
-
-          {testResult && (
-            <div
-              className={`rounded-lg px-3 py-2 text-xs border ${
-                testResult.ok
-                  ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
-                  : 'bg-rose-500/10 border-rose-500/30 text-rose-300'
-              }`}
-            >
-              {testResult.message}
+            <div>
+              <label
+                htmlFor="arr-key"
+                className="block text-xs text-[#cccccc] mb-1"
+              >
+                API Key
+              </label>
+              <input
+                id="arr-key"
+                type="password"
+                value={formApiKey}
+                onChange={(e) => setFormApiKey(e.target.value)}
+                placeholder="Settings -> General API Key"
+                required={!editingId}
+                className="w-full rounded-[2px] bg-[#151515] border border-[#3a3a3a] px-2.5 py-1.5 text-xs font-mono text-[#f0f0f0] placeholder:text-[#666666] focus:outline-none focus:border-[#35c5f4]"
+              />
             </div>
-          )}
 
-          {formError && (
-            <div className="rounded-lg px-3 py-2 text-xs bg-rose-500/10 border border-rose-500/30 text-rose-300">
-              {formError}
+            <label className="inline-flex items-center gap-2 text-xs text-[#d4d4d4] cursor-pointer">
+              <input
+                type="checkbox"
+                checked={formEnabled}
+                onChange={(e) => setFormEnabled(e.target.checked)}
+                className="accent-[#35c5f4]"
+              />
+              Enable background daemon polling
+            </label>
+
+            {testResult && (
+              <div
+                className={`rounded-[2px] px-3 py-2 text-xs border ${
+                  testResult.ok
+                    ? 'bg-[#1a2b20] border-[#27c24c]/50 text-[#86efac]'
+                    : 'bg-[#2a1a1a] border-[#f05050]/50 text-[#fca5a5]'
+                }`}
+              >
+                {testResult.message}
+              </div>
+            )}
+
+            {formError && (
+              <div className="rounded-[2px] px-3 py-2 text-xs bg-[#2a1a1a] border border-[#f05050]/50 text-[#fca5a5]">
+                {formError}
+              </div>
+            )}
+
+            <div className="flex items-center justify-between gap-3 pt-1">
+              <button
+                type="button"
+                onClick={handleTestForm}
+                disabled={testing || !formBaseUrl || !formApiKey}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[3px] border border-[#3a3a3a] bg-[#262626] text-xs font-medium text-[#e0e0e0] hover:bg-[#323232] disabled:opacity-45 transition-colors"
+              >
+                <Wifi className="h-3.5 w-3.5" aria-hidden="true" />
+                {testing ? 'Testing...' : 'Test'}
+              </button>
+
+              <button
+                type="submit"
+                disabled={submitting}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-[3px] text-xs font-semibold bg-[#27c24c] text-[#111111] hover:bg-[#34d45a] disabled:opacity-45 transition-colors"
+              >
+                <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                {submitting
+                  ? 'Saving...'
+                  : editingId
+                    ? 'Save Changes'
+                    : 'Add Instance'}
+              </button>
             </div>
-          )}
-
-          <div className="flex items-center justify-between gap-3 pt-1">
-            <button
-              type="button"
-              onClick={handleTestForm}
-              disabled={testing || !formBaseUrl || !formApiKey}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-700 bg-slate-800 text-xs font-medium text-slate-200 hover:bg-slate-700 disabled:opacity-50 transition-colors"
-            >
-              <Wifi className="h-3.5 w-3.5" aria-hidden="true" />
-              {testing ? 'Testing...' : 'Test Connection'}
-            </button>
-
-            <button
-              type="submit"
-              disabled={submitting}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-xs font-semibold bg-emerald-500 text-slate-950 hover:bg-emerald-400 disabled:opacity-50 transition-colors"
-            >
-              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-              {submitting
-                ? 'Saving...'
-                : editingId
-                  ? 'Save Changes'
-                  : 'Add Instance'}
-            </button>
           </div>
         </form>
 
-        {/* Connected Instances List */}
-        <div className="xl:col-span-7 space-y-5">
-          <div className="rounded-xl bg-slate-900 border border-slate-800">
-            <div className="px-5 py-4 border-b border-slate-800 flex items-center justify-between">
-              <h2 className="font-display text-base font-semibold text-slate-100">
-                Configured *arr Instances ({allDisplayedInstances.length})
+        {/* Configured Instances List & Webhook */}
+        <div className="xl:col-span-7 space-y-4">
+          <div className="rounded-[3px] bg-[#202020] border border-[#323232] overflow-hidden">
+            <div className="px-4 py-2.5 bg-[#262626] border-b border-[#323232] flex items-center justify-between">
+              <h2 className="font-display text-sm font-semibold text-[#f0f0f0]">
+                Configured *arr Connections ({allDisplayedInstances.length})
               </h2>
-              <span className="text-xs text-slate-400">
-                API keys masked at rest
+              <span className="text-[11px] font-mono text-[#8a8a8a]">
+                Keys masked at rest
               </span>
             </div>
 
             {loading ? (
-              <div className="p-6 text-sm text-slate-400">
+              <div className="p-5 text-xs text-[#9a9a9a]">
                 Loading instances...
               </div>
             ) : allDisplayedInstances.length === 0 ? (
-              <div className="p-6 text-sm text-slate-400">
-                No Radarr or Sonarr instances configured yet. Add one on the left or enable Demo Mock *arr Mode above.
+              <div className="p-5 text-xs text-[#9a9a9a]">
+                No Radarr or Sonarr instances configured yet. Add one on the left or enable Demo Mock *arr Mode.
               </div>
             ) : (
-              <div className="divide-y divide-slate-800">
+              <div className="divide-y divide-[#2c2c2c]">
                 {allDisplayedInstances.map((inst) => {
                   const isMock = inst.id < 0;
+                  const isRadarr = inst.type === 'radarr';
                   return (
                     <div
                       key={inst.id}
-                      className="p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"
+                      className="px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"
                     >
-                      <div className="space-y-1 min-w-0">
+                      <div className="space-y-0.5 min-w-0">
                         <div className="flex flex-wrap items-center gap-2 text-xs">
-                          <span className="font-semibold text-slate-100 text-sm">
-                            {inst.name}
-                          </span>
-                          <span className="text-indigo-300 uppercase font-medium">
+                          <span
+                            className={`font-mono text-[11px] font-semibold uppercase ${
+                              isRadarr ? 'text-[#ffc230]' : 'text-[#35c5f4]'
+                            }`}
+                          >
                             {inst.type}
                           </span>
-                          <span className="text-slate-600" aria-hidden="true">
-                            ·
+                          <span className="font-semibold text-[#f0f0f0] text-[13px]">
+                            {inst.name}
                           </span>
+                          <span className="text-[#555555]">·</span>
                           <span
                             className={
                               inst.lastStatus === 'healthy'
-                                ? 'text-emerald-400 inline-flex items-center gap-1'
-                                : 'text-slate-400'
+                                ? 'text-[#27c24c] inline-flex items-center gap-1 font-mono text-[11px]'
+                                : 'text-[#8a8a8a] font-mono text-[11px]'
                             }
                           >
                             {inst.lastStatus === 'healthy' && (
@@ -476,7 +473,7 @@ export function ConnectionsView({
                           </span>
                         </div>
 
-                        <div className="text-xs font-mono text-slate-400 flex flex-wrap items-center gap-2">
+                        <div className="text-[11px] font-mono text-[#8a8a8a] flex flex-wrap items-center gap-2">
                           <span>{inst.baseUrl}</span>
                           <span aria-hidden="true">·</span>
                           <span>Key: {inst.apiKey}</span>
@@ -489,7 +486,7 @@ export function ConnectionsView({
                             type="button"
                             onClick={() => handleEdit(inst)}
                             aria-label={`Edit ${inst.name}`}
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-800 bg-slate-950 text-xs text-slate-300 hover:bg-slate-800"
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[3px] border border-[#3a3a3a] bg-[#262626] text-xs text-[#e0e0e0] hover:bg-[#323232]"
                           >
                             <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
                             Edit
@@ -498,14 +495,14 @@ export function ConnectionsView({
                             type="button"
                             onClick={() => handleDelete(inst)}
                             aria-label={`Delete ${inst.name}`}
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-800 bg-slate-950 text-xs text-rose-300 hover:bg-rose-500/10"
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-[3px] border border-[#523030] bg-[#2a1a1a] text-xs text-[#f48b8b] hover:bg-[#382121]"
                           >
                             <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                             Delete
                           </button>
                         </div>
                       ) : (
-                        <span className="text-xs text-slate-400 shrink-0">
+                        <span className="font-mono text-[11px] text-[#888888] shrink-0">
                           Simulated Instance
                         </span>
                       )}
@@ -516,20 +513,20 @@ export function ConnectionsView({
             )}
           </div>
 
-          {/* Webhook Integration Card */}
-          <div className="rounded-xl bg-slate-900 border border-slate-800 p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-            <div className="space-y-1 min-w-0">
-              <h3 className="text-sm font-semibold text-slate-100">
+          {/* Webhook Endpoint Strip */}
+          <div className="rounded-[3px] bg-[#202020] border border-[#323232] px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div className="space-y-0.5 min-w-0">
+              <h3 className="text-xs font-semibold text-[#f0f0f0]">
                 Webhook Trigger (Radarr / Sonarr / Overseerr / Jellyseerr)
               </h3>
-              <p className="text-xs font-mono text-slate-400 truncate">
+              <p className="text-[11px] font-mono text-[#9a9a9a] truncate">
                 POST {webhookUrl}
               </p>
             </div>
             <button
               type="button"
               onClick={copyWebhook}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-700 bg-slate-800 text-xs font-medium text-slate-200 hover:bg-slate-700 whitespace-nowrap shrink-0"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[3px] border border-[#3a3a3a] bg-[#262626] text-xs font-medium text-[#e0e0e0] hover:bg-[#323232] whitespace-nowrap shrink-0"
             >
               <Copy className="h-3.5 w-3.5" aria-hidden="true" />
               {copiedWebhook ? 'Copied' : 'Copy Webhook URL'}
@@ -538,77 +535,77 @@ export function ConnectionsView({
         </div>
       </div>
 
-      {/* Synced Indexers Classification Table */}
+      {/* Synced Indexers Table */}
       <section
         aria-label="Indexer classification overrides"
-        className="rounded-xl bg-slate-900 border border-slate-800 overflow-hidden"
+        className="rounded-[3px] bg-[#202020] border border-[#323232] overflow-hidden"
       >
-        <div className="px-5 py-4 border-b border-slate-800 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div className="px-4 py-2.5 bg-[#262626] border-b border-[#323232] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <div>
-            <h2 className="font-display text-base font-semibold text-slate-100">
+            <h2 className="font-display text-sm font-semibold text-[#f0f0f0]">
               Indexer Classification (Private vs. Public)
             </h2>
-            <p className="text-xs text-slate-400">
-              Explicitly override whether each synced *arr indexer receives Private tracker multiplier & trust bonuses or Freeleech defaults.
+            <p className="text-[11px] text-[#9a9a9a]">
+              Override Private tracker multiplier & trust bonuses or Freeleech defaults per synced indexer.
             </p>
           </div>
           <button
             type="button"
             onClick={handleSyncIndexers}
             disabled={syncingIndexers}
-            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-indigo-500 text-white text-xs font-semibold hover:bg-indigo-400 disabled:opacity-50 transition-colors whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[3px] bg-[#35c5f4] text-[#111111] text-xs font-semibold hover:bg-[#5cd0f7] disabled:opacity-50 transition-colors whitespace-nowrap shrink-0"
           >
             <RefreshCw
               className={`h-3.5 w-3.5 ${syncingIndexers ? 'animate-spin' : ''}`}
               aria-hidden="true"
             />
-            {syncingIndexers ? 'Syncing Indexers...' : 'Sync Indexers from *arr'}
+            {syncingIndexers ? 'Syncing...' : 'Sync Indexers from *arr'}
           </button>
         </div>
 
         {indexers.length === 0 ? (
-          <div className="p-8 text-center text-sm text-slate-400">
+          <div className="p-6 text-center text-xs text-[#9a9a9a]">
             No indexers synced yet. Add an *arr instance (or enable Demo Mock *arr Mode) and click "Sync Indexers from *arr".
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="border-b border-slate-800 bg-slate-950/60 text-slate-400">
+            <table className="w-full text-left text-xs border-collapse">
+              <thead className="bg-[#1b1b1b] border-b border-[#323232] text-[#9a9a9a]">
                 <tr>
-                  <th className="py-3 px-4 font-medium">Indexer</th>
-                  <th className="py-3 px-4 font-medium">Instance</th>
-                  <th className="py-3 px-4 font-medium">Protocol</th>
-                  <th className="py-3 px-4 font-medium">*arr Auto / RSS</th>
-                  <th className="py-3 px-4 font-medium">Tracker Tier</th>
-                  <th className="py-3 px-4 font-medium">Freeleech Default</th>
+                  <th className="py-2.5 px-4 font-medium">Indexer</th>
+                  <th className="py-2.5 px-4 font-medium">Instance</th>
+                  <th className="py-2.5 px-4 font-medium">Protocol</th>
+                  <th className="py-2.5 px-4 font-medium">*arr Auto / RSS</th>
+                  <th className="py-2.5 px-4 font-medium">Tracker Tier</th>
+                  <th className="py-2.5 px-4 font-medium">Freeleech Default</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-800">
+              <tbody className="divide-y divide-[#2b2b2b]">
                 {indexers.map((idx) => (
-                  <tr key={idx.id} className="hover:bg-slate-800/30">
-                    <td className="py-3 px-4 font-medium text-slate-100">
+                  <tr key={idx.id} className="hover:bg-[#262626]">
+                    <td className="py-2.5 px-4 font-medium text-[#f0f0f0]">
                       {idx.name}
                     </td>
-                    <td className="py-3 px-4 text-slate-300">
+                    <td className="py-2.5 px-4 text-[#cccccc]">
                       {idx.instanceName}
                     </td>
-                    <td className="py-3 px-4 font-mono uppercase text-slate-400">
+                    <td className="py-2.5 px-4 font-mono uppercase text-[#9a9a9a]">
                       {idx.protocol}
                     </td>
-                    <td className="py-3 px-4 text-slate-400">
+                    <td className="py-2.5 px-4 font-mono text-[11px]">
                       {idx.enableAutomaticSearch || idx.enableRss ? (
-                        <span className="text-amber-300">
+                        <span className="text-[#ffc230]">
                           {idx.enableRss ? 'RSS On' : ''}
                           {idx.enableRss && idx.enableAutomaticSearch ? ' · ' : ''}
                           {idx.enableAutomaticSearch ? 'Auto On' : ''}
                         </span>
                       ) : (
-                        <span className="text-emerald-400">
+                        <span className="text-[#27c24c]">
                           Interactive Only
                         </span>
                       )}
                     </td>
-                    <td className="py-3 px-4">
+                    <td className="py-2.5 px-4">
                       <button
                         type="button"
                         onClick={() =>
@@ -617,16 +614,16 @@ export function ConnectionsView({
                           })
                         }
                         aria-label={`Toggle Private status for ${idx.name}`}
-                        className={`px-3 py-1 rounded-md text-xs font-medium border transition-colors ${
+                        className={`px-2.5 py-1 rounded-[2px] text-xs font-medium border transition-colors ${
                           idx.isPrivate
-                            ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300'
-                            : 'bg-slate-950 border-slate-700 text-slate-300 hover:bg-slate-800'
+                            ? 'bg-[#1a2b20] border-[#27c24c]/55 text-[#27c24c]'
+                            : 'bg-[#181818] border-[#3d3d3d] text-[#cccccc] hover:bg-[#2c2c2c]'
                         }`}
                       >
                         {idx.isPrivate ? 'Private' : 'Public'}
                       </button>
                     </td>
-                    <td className="py-3 px-4">
+                    <td className="py-2.5 px-4">
                       <button
                         type="button"
                         disabled={!idx.isPrivate}
@@ -636,15 +633,15 @@ export function ConnectionsView({
                           })
                         }
                         aria-label={`Toggle Freeleech default for ${idx.name}`}
-                        className={`px-3 py-1 rounded-md text-xs font-medium border transition-colors disabled:opacity-40 ${
+                        className={`px-2.5 py-1 rounded-[2px] text-xs font-medium border transition-colors disabled:opacity-40 ${
                           idx.defaultFreeleech && idx.isPrivate
-                            ? 'bg-indigo-500/20 border-indigo-500/40 text-indigo-200'
-                            : 'bg-slate-950 border-slate-700 text-slate-400 hover:bg-slate-800'
+                            ? 'bg-[#1a2930] border-[#35c5f4]/55 text-[#35c5f4]'
+                            : 'bg-[#181818] border-[#3d3d3d] text-[#9a9a9a] hover:bg-[#2c2c2c]'
                         }`}
                       >
                         {idx.defaultFreeleech && idx.isPrivate
                           ? 'Always FL'
-                          : 'Per-Release Flag'}
+                          : 'Per-Release'}
                       </button>
                     </td>
                   </tr>
