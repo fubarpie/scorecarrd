@@ -13,7 +13,30 @@ Scorecarrd evaluates every candidate continuously across four axes:
 3. **Codec-Aware Goldilocks Bitrate & Soft Bloat Decay**: Normalizes size by runtime (`GB/hr`, including full-season pack episode runtime multipliers), awards HEVC/AV1 density credit (`hevcEfficiencyMult`), penalizes bit-starved encodes (`-65 * deficit^1.5`), and applies smooth rational decay above `sweetSpotGbPerHr` with zero upper hard cutoffs.
 4. **Resolution Uplift & Emergency Fallback**: Modest `bonus2160p` uplift so compact 4K beats 1080p while bloated 4K yields, plus optional `-45` penalty 720p emergency fallback when zero eligible `>= 1080p` torrents exist.
 
-## Quick Start (Docker Compose)
+## Quick Start
+
+### Option A: Pull from GitHub Container Registry (GHCR)
+
+Pushing this repository to GitHub triggers `.github/workflows/docker-publish.yml`, publishing multi-arch (`linux/amd64`, `linux/arm64`) images to `ghcr.io/<owner>/<repo>:latest`.
+
+```bash
+GITHUB_REPO=your-username/scorecarrd docker compose pull
+GITHUB_REPO=your-username/scorecarrd docker compose up -d
+```
+
+Or run directly with `docker run`:
+
+```bash
+docker run -d \
+  --name scorecarrd \
+  --restart unless-stopped \
+  -p 7890:7890 \
+  -v ./config:/config \
+  -e TZ=America/Los_Angeles \
+  ghcr.io/your-username/scorecarrd:latest
+```
+
+### Option B: Build Locally from Source
 
 ```bash
 docker compose up -d --build

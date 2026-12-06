@@ -8,7 +8,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends python3 make g+
   && rm -rf /var/lib/apt/lists/*
 
 COPY package.json package-lock.json* ./
-RUN npm ci
+RUN if [ -f package-lock.json ]; then npm ci; else npm install; fi
 
 COPY . .
 RUN npm run build
@@ -16,6 +16,9 @@ RUN npm run build
 FROM node:22-bookworm-slim AS runner
 
 WORKDIR /app
+
+LABEL org.opencontainers.image.title="Scorecarrd"
+LABEL org.opencontainers.image.description="Self-hosted Radarr & Sonarr release-selection companion and continuous multi-variable utility engine."
 
 ENV NODE_ENV=production
 ENV PORT=7890
@@ -25,7 +28,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends python3 make g+
   && rm -rf /var/lib/apt/lists/*
 
 COPY package.json package-lock.json* ./
-RUN npm ci --omit=dev && npm cache clean --force
+RUN if [ -f package-lock.json ]; then npm ci --omit=dev; else npm install --omit=dev; fi \
+  && npm cache clean --force \
+  && apt-get purge -y --auto-remove python3 make g++ \
+  && rm -rf /var/lib/apt/lists/*
 
 COPY --from=builder /app/dist ./dist
 COPY --from=builder /app/src/shared ./src/shared

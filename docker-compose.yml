@@ -1,5 +1,8 @@
 services:
   scorecarrd:
+    # Pull prebuilt image from GitHub Container Registry (set GITHUB_REPO=owner/scorecarrd)
+    # or build locally with: docker compose up -d --build
+    image: ghcr.io/${GITHUB_REPO:-owner/scorecarrd}:latest
     build:
       context: .
       dockerfile: Dockerfile
